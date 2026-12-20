@@ -5,6 +5,7 @@ const NAMES = {
 };
 const STATUS = { draft: 'Draft', approved: 'Approved', posted: 'Posted', skipped: 'Skipped' };
 let board = null;
+const openCuts = new Set();
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -37,11 +38,74 @@ function render() {
       el('h2', { textContent: board.week.anchorTitle || 'Anchor piece not named yet' }),
     );
   }
-  $('cuts').replaceChildren(...board.cuts.map((cut) => el('li', { className: `cut ${cut.status}` },
-    el('strong', { textContent: NAMES[cut.platform] ?? cut.platform }),
-    el('span', { className: 'status', textContent: STATUS[cut.status] ?? cut.status }),
-    el('p', { className: 'format', textContent: cut.format }),
-  )));
+  $('cuts').replaceChildren(...board.cuts.map(cutCard));
+}
+
+async function call(method, path, body) {
+  showError('');
+  const res = await fetch(path, {
+    method,
+    headers: body ? { 'content-type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json();
+  if (!res.ok) { showError(json.error); return null; }
+  board.cuts = board.cuts.map((c) => (c.id === json.id ? json : c));
+  render();
+  return json;
+}
+
+function cutCard(cut) {
+  const text = el('textarea', { value: cut.text, rows: 5, disabled: cut.status === 'posted' });
+  text.setAttribute('aria-label', `${NAMES[cut.platform]} text`);
+  const save = el('button', { type: 'button', textContent: 'Save' });
+  save.addEventListener('click', () => call('PATCH', `/api/cuts/${cut.id}`, { text: text.value }));
+
+  const copy = el('button', { type: 'button', textContent: 'Copy' });
+  copy.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(text.value);
+    copy.textContent = 'Copied';
+  });
+
+  const actions = el('div', { className: 'actions' }, ...(cut.status === 'posted' ? [copy] : [save, copy]));
+  if (cut.status === 'draft' || cut.status === 'skipped') {
+    const approve = el('button', { type: 'button', textContent: 'Approve', className: 'primary' });
+    approve.addEventListener('click', async () => {
+      // Save first, so what gets approved is exactly what's in the box.
+      if (text.value !== cut.text && !(await call('PATCH', `/api/cuts/${cut.id}`, { text: text.value }))) return;
+      call('POST', `/api/cuts/${cut.id}/approve`);
+    });
+    actions.append(approve);
+  }
+  if (cut.status !== 'posted' && cut.status !== 'skipped') {
+    const skip = el('button', { type: 'button', textContent: 'Skip this week' });
+    skip.addEventListener('click', () => call('POST', `/api/cuts/${cut.id}/skip`));
+    actions.append(skip);
+  }
+
+  const body = el('div', { className: 'cut-body' }, text, actions);
+  if (cut.status === 'approved') {
+    const url = el('input', { type: 'url', placeholder: 'Paste the posted link', autocomplete: 'off' });
+    url.setAttribute('aria-label', 'Posted link');
+    const posted = el('button', { type: 'button', textContent: 'Mark posted', className: 'primary' });
+    posted.addEventListener('click', () => call('POST', `/api/cuts/${cut.id}/posted`, { url: url.value }));
+    body.append(el('div', { className: 'posted-row' }, url, posted));
+  }
+  if (cut.status === 'posted') {
+    const link = el('a', { href: cut.postedUrl, textContent: 'View post', target: '_blank', rel: 'noopener' });
+    body.append(el('p', { className: 'posted-row' }, link));
+  }
+
+  const card = el('details', { className: `cut ${cut.status}`, open: openCuts.has(cut.id) },
+    el('summary', {},
+      el('strong', { textContent: NAMES[cut.platform] ?? cut.platform }),
+      el('span', { className: 'status', textContent: STATUS[cut.status] ?? cut.status }),
+      el('span', { className: 'format', textContent: cut.format }),
+    ),
+    body,
+  );
+  card.addEventListener('toggle', () => (card.open ? openCuts.add(cut.id) : openCuts.delete(cut.id)));
+  return el('li', {}, card);
 }
 
 $('prev').addEventListener('click', () => { location.hash = board.prev; });
