@@ -52,3 +52,6 @@ fieldset { border: 2px solid var(--pink); border-radius: .5rem; display: grid; g
 .image-idea, .meta, .hint { font-size: .85rem; }
 .private { background: var(--ink); color: #fff; border-radius: .3rem; padding: 0 .3rem; font-size: .75rem; }
 #ideas-count { font-size: .9rem; color: var(--pink-deep); }
+.by-margot { display: inline-block; margin-top: .3rem; font-size: .75rem; background: var(--gold); color: #fff; border-radius: .3rem; padding: 0 .35rem; }
+.pull-row { display: flex; gap: .4rem; flex-wrap: wrap; }
+.pull-row select { max-width: 100%; }

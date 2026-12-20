@@ -2,6 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './store.js';
+import { importIntoCut, setAnchor, writingHomeClient } from './writing-home.js';
 import { addIdea, keyMatches, listIdeas, setIdeaStatus, useIdea } from './ideas.js';
 import { checkFor, saveCheck, saveMonthly } from './check.js';
 import { approveCut, editCut, markPosted, skipCut } from './cuts.js';
@@ -32,7 +33,9 @@ export function createServer({
   store = createStore({ dir: DEFAULT_DATA }),
   now = () => new Date(),
   ideasKey = process.env.PUBLISHING_DESK_IDEAS_KEY ?? '',
+  writingHomeUrl = process.env.WRITING_HOME_URL ?? 'http://127.0.0.1:5193',
 } = {}) {
+  const wh = writingHomeClient(writingHomeUrl);
   // One write at a time, so two quick taps can't overwrite each other.
   let queue = Promise.resolve();
   const mutate = (fn) => {
@@ -50,6 +53,21 @@ export function createServer({
     if (req.method === 'POST' && pathname === '/api/weeks') {
       const body = await readJson(req);
       return send(res, 201, await mutate((data) => createWeek(data, body)));
+    }
+    if (pathname === '/api/writing-home/drafts' && req.method === 'GET') {
+      return send(res, 200, await wh.drafts());
+    }
+    const an = pathname.match(/^\/api\/weeks\/(\d{4}-\d{2}-\d{2})\/anchor$/);
+    if (an && req.method === 'POST') {
+      const body = await readJson(req);
+      const piece = await wh.piece(body.project, body.card);
+      return send(res, 200, await mutate((data) => setAnchor(data, an[1], piece)));
+    }
+    const im = pathname.match(/^\/api\/cuts\/([^/]+)\/import$/);
+    if (im && req.method === 'POST') {
+      const body = await readJson(req);
+      const piece = await wh.piece(body.project, body.card);
+      return send(res, 200, await mutate((data) => importIntoCut(data, im[1], piece)));
     }
     if (pathname === '/api/ideas' && req.method === 'POST') {
       if (!ideasKey) throw new InputError(503, 'Ideas key is not set on this server');

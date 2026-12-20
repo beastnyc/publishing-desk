@@ -39,6 +39,7 @@ function render() {
   renderAddSite();
   renderSites();
   renderWeekIdeas();
+  renderAnchorPick();
   $('check').hidden = !board.week;
   if (board.week && $('check').open) loadCheck();
 }
@@ -132,6 +133,7 @@ function cutCard(cut) {
     actions.append(skip);
   }
 
+  if (cut.status !== 'posted') actions.append(pullButton(cut));
   const body = el('div', { className: 'cut-body' }, text, actions);
   if (cut.status === 'approved') {
     const url = el('input', { type: 'url', placeholder: 'Paste the posted link', autocomplete: 'off' });
@@ -150,6 +152,7 @@ function cutCard(cut) {
       el('strong', { textContent: nameOf(cut.platform) }),
       el('span', { className: 'status', textContent: STATUS[cut.status] ?? cut.status }),
       el('span', { className: 'format', textContent: cut.format }),
+      ...(cut.draftedBy === 'margot' ? [el('span', { className: 'by-margot', textContent: 'Drafted by Margot' })] : []),
     ),
     body,
   );
@@ -300,3 +303,52 @@ function renderWeekIdeas() {
   $('week-ideas').hidden = list.length === 0;
   $('week-ideas').querySelector('ul').replaceChildren(...list.map((i) => el('li', { className: 'idea' }, ...ideaBody(i))));
 }
+
+let drafts = null;
+async function loadDrafts({ quiet = false } = {}) {
+  const res = await fetch('/api/writing-home/drafts');
+  const json = await res.json();
+  if (!res.ok) { drafts = null; if (!quiet) showError(json.error); return null; }
+  drafts = json;
+  return drafts;
+}
+
+const draftLabel = (d) => `${d.title} (${d.projectTitle})`;
+const draftValue = (d) => `${d.project}/${d.card}`;
+const splitRef = (v) => { const i = v.indexOf('/'); return { project: v.slice(0, i), card: v.slice(i + 1) }; };
+
+function renderAnchorPick() {
+  $('anchor-pick').hidden = !board.week || !drafts;
+  if (!drafts) return;
+  $('anchor-pick').piece.replaceChildren(...drafts.map((d) => el('option', {
+    value: draftValue(d), textContent: draftLabel(d), selected: draftValue(d) === board.week?.anchorWritingHomeId,
+  })));
+}
+
+$('anchor-pick').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  showError('');
+  const res = await fetch(`/api/weeks/${board.weekOf}/anchor`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(splitRef(event.target.piece.value)),
+  });
+  const json = await res.json();
+  if (!res.ok) return showError(json.error);
+  board = json;
+  render();
+});
+
+function pullButton(cut) {
+  const pull = el('button', { type: 'button', textContent: 'Pull from Writing Home' });
+  pull.addEventListener('click', async () => {
+    if (!drafts && !(await loadDrafts())) return;
+    const pick = el('select', {}, ...drafts.map((d) => el('option', { value: draftValue(d), textContent: draftLabel(d) })));
+    pick.setAttribute('aria-label', 'Writing Home piece');
+    const go = el('button', { type: 'button', textContent: 'Pull', className: 'primary' });
+    go.addEventListener('click', () => call('POST', `/api/cuts/${cut.id}/import`, splitRef(pick.value)));
+    pull.replaceWith(el('span', { className: 'pull-row' }, pick, go));
+  });
+  return pull;
+}
+
+loadDrafts({ quiet: true }).then(() => { if (board) render(); });
