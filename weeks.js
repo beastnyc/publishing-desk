@@ -1,15 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { activeDestination, destinationsOf } from './destinations.js';
+import { InputError } from './errors.js';
 
-export const PLATFORMS = ['instagram', 'threads', 'bluesky', 'tiktok', 'substack', 'github'];
-
-export const FORMATS = {
-  instagram: 'Carousel of 5 to 7 pink note cards, or one photo plus caption',
-  threads: 'Two or three lines pulled from the anchor',
-  bluesky: 'Same lines as Threads, with link card',
-  tiktok: '30 to 60 second talking video, or a screen recording',
-  substack: 'The whole piece as the letter, plus a short intro',
-  github: 'Only for build pieces: README or release notes',
-};
+export { PLATFORMS } from './destinations.js';
+export { InputError } from './errors.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -38,14 +32,15 @@ export function boardFor(data, weekOf) {
     prev: shiftWeeks(weekOf, -1),
     next: shiftWeeks(weekOf, 1),
     week: data.weeks.find((w) => w.weekOf === weekOf) ?? null,
-    cuts: data.cuts.filter((c) => c.weekOf === weekOf)
-      .sort((a, b) => PLATFORMS.indexOf(a.platform) - PLATFORMS.indexOf(b.platform)),
+    cuts: data.cuts.filter((c) => c.weekOf === weekOf).sort((a, b) => rank(a) - rank(b)),
+    destinations: destinationsOf(data),
   };
+  function rank(cut) {
+    const i = destinationsOf(data).findIndex((d) => d.id === cut.platform);
+    return i === -1 ? Infinity : i;
+  }
 }
 
-export class InputError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
-}
 
 export function createWeek(data, { weekOf, pillar = '', anchorTitle = '' } = {}) {
   if (!isIsoDay(weekOf) || mondayOf(weekOf) !== weekOf) {
@@ -58,12 +53,27 @@ export function createWeek(data, { weekOf, pillar = '', anchorTitle = '' } = {})
     weekOf, pillar: String(pillar), anchorTitle: String(anchorTitle),
     anchorWritingHomeId: null, anchorUrl: null, anchorShipped: false,
   });
-  for (const platform of PLATFORMS) {
-    data.cuts.push({
-      id: randomUUID(), weekOf, platform, format: FORMATS[platform], text: '',
-      draftedBy: 'bianca', status: 'draft',
-      approvedFingerprint: null, approvedAt: null, postedUrl: null, postedAt: null,
-    });
+  for (const dest of destinationsOf(data).filter((d) => d.weekly && d.active)) {
+    data.cuts.push(newCut(weekOf, dest));
   }
   return boardFor(data, weekOf);
+}
+
+function newCut(weekOf, dest) {
+  return {
+    id: randomUUID(), weekOf, platform: dest.id, format: dest.format, text: '',
+    draftedBy: 'bianca', status: 'draft',
+    approvedFingerprint: null, approvedAt: null, postedUrl: null, postedAt: null,
+  };
+}
+
+export function addCutToWeek(data, weekOf, { destination } = {}) {
+  if (!data.weeks.some((w) => w.weekOf === weekOf)) throw new InputError(404, 'No such week');
+  const dest = activeDestination(data, destination);
+  if (data.cuts.some((c) => c.weekOf === weekOf && c.platform === dest.id)) {
+    throw new InputError(409, `${dest.name} already has a card this week`);
+  }
+  const cut = newCut(weekOf, dest);
+  data.cuts.push(cut);
+  return cut;
 }

@@ -1,8 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const NAMES = {
-  instagram: 'Instagram', threads: 'Threads', bluesky: 'Bluesky',
-  tiktok: 'TikTok', substack: 'Substack', github: 'GitHub',
-};
+const nameOf = (id) => board?.destinations?.find((d) => d.id === id)?.name ?? id;
 const STATUS = { draft: 'Draft', approved: 'Approved', posted: 'Posted', skipped: 'Skipped' };
 let board = null;
 const openCuts = new Set();
@@ -39,6 +36,8 @@ function render() {
     );
   }
   $('cuts').replaceChildren(...board.cuts.map(cutCard));
+  renderAddSite();
+  renderSites();
   $('check').hidden = !board.week;
   if (board.week && $('check').open) loadCheck();
 }
@@ -52,10 +51,10 @@ async function loadCheck() {
   form.anchorShipped.checked = check.anchorShipped;
   form.notes.value = check.notes;
   form.bestCutId.replaceChildren(el('option', { value: '', textContent: 'Not sure yet' }),
-    ...board.cuts.map((c) => el('option', { value: c.id, textContent: NAMES[c.platform] ?? c.platform, selected: c.id === check.bestCutId })));
+    ...board.cuts.map((c) => el('option', { value: c.id, textContent: nameOf(c.platform), selected: c.id === check.bestCutId })));
   $('unmarked').replaceChildren(...(check.unmarkedApproved.length
     ? [el('p', { className: 'warn', textContent: 'Approved but not marked posted: '
-        + check.unmarkedApproved.map((c) => NAMES[c.platform] ?? c.platform).join(', ') })]
+        + check.unmarkedApproved.map((c) => nameOf(c.platform)).join(', ') })]
     : []));
   $('monthly').hidden = !check.monthlyDue;
   if (check.monthlyDue) {
@@ -106,7 +105,7 @@ async function call(method, path, body) {
 
 function cutCard(cut) {
   const text = el('textarea', { value: cut.text, rows: 5, disabled: cut.status === 'posted' });
-  text.setAttribute('aria-label', `${NAMES[cut.platform]} text`);
+  text.setAttribute('aria-label', `${nameOf(cut.platform)} text`);
   const save = el('button', { type: 'button', textContent: 'Save' });
   save.addEventListener('click', () => call('PATCH', `/api/cuts/${cut.id}`, { text: text.value }));
 
@@ -147,7 +146,7 @@ function cutCard(cut) {
 
   const card = el('details', { className: `cut ${cut.status}`, open: openCuts.has(cut.id) },
     el('summary', {},
-      el('strong', { textContent: NAMES[cut.platform] ?? cut.platform }),
+      el('strong', { textContent: nameOf(cut.platform) }),
       el('span', { className: 'status', textContent: STATUS[cut.status] ?? cut.status }),
       el('span', { className: 'format', textContent: cut.format }),
     ),
@@ -176,3 +175,72 @@ $('new-week').addEventListener('submit', async (event) => {
 });
 
 load();
+
+function renderAddSite() {
+  const taken = new Set(board.cuts.map((c) => c.platform));
+  const options = board.destinations.filter((d) => d.active && !taken.has(d.id));
+  $('add-site').hidden = !board.week || options.length === 0;
+  $('add-site').destination.replaceChildren(...options.map((d) => el('option', { value: d.id, textContent: d.name })));
+}
+
+$('add-site').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  showError('');
+  const res = await fetch(`/api/weeks/${board.weekOf}/cuts`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ destination: event.target.destination.value }),
+  });
+  const json = await res.json();
+  if (!res.ok) return showError(json.error);
+  board.cuts.push(json);
+  openCuts.add(json.id);
+  render();
+});
+
+function renderSites() {
+  $('site-list').replaceChildren(...board.destinations.filter((d) => d.active).map((d) => {
+    const name = el('input', { value: d.name, autocomplete: 'off' });
+    name.setAttribute('aria-label', 'Name');
+    const url = el('input', { type: 'url', value: d.url ?? '', placeholder: 'https://', autocomplete: 'off' });
+    url.setAttribute('aria-label', `${d.name} link`);
+    const format = el('input', { value: d.format, autocomplete: 'off' });
+    format.setAttribute('aria-label', `${d.name} format note`);
+    const save = el('button', { type: 'button', textContent: 'Save' });
+    save.addEventListener('click', () => editSite(d.id, { name: name.value, url: url.value || null, format: format.value }));
+    const remove = el('button', { type: 'button', textContent: 'Remove' });
+    remove.addEventListener('click', () => editSite(d.id, { active: false }));
+    return el('li', { className: 'site' },
+      el('span', { className: 'kind', textContent: d.weekly ? 'Every week' : 'When added' }),
+      name, url, format, el('div', { className: 'actions' }, save, remove));
+  }));
+}
+
+async function editSite(id, changes) {
+  showError('');
+  const res = await fetch(`/api/destinations/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(changes),
+  });
+  const json = await res.json();
+  if (!res.ok) return showError(json.error);
+  board.destinations = board.destinations.map((d) => (d.id === json.id ? json : d));
+  render();
+}
+
+$('new-site').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  showError('');
+  const form = event.target;
+  const res = await fetch('/api/destinations', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: form.siteName.value, url: form.siteUrl.value || null }),
+  });
+  const json = await res.json();
+  if (!res.ok) return showError(json.error);
+  board.destinations.push(json);
+  form.reset();
+  render();
+});

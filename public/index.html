@@ -31,6 +31,10 @@
       <button type="submit">Plan this week</button>
     </form>
     <ul id="cuts"></ul>
+    <form id="add-site" class="add-site" hidden>
+      <label>Add a site to this week <select name="destination"></select></label>
+      <button type="submit">Add</button>
+    </form>
     <details id="check" hidden>
       <summary><h2>Friday check</h2></summary>
       <form id="check-form">
@@ -47,6 +51,15 @@
         </fieldset>
         <button type="submit" class="primary">Save check</button>
         <p id="check-saved" hidden></p>
+      </form>
+    </details>
+    <details id="sites">
+      <summary><h2>Sites and platforms</h2></summary>
+      <ul id="site-list"></ul>
+      <form id="new-site">
+        <label>New site name <input name="siteName" autocomplete="off" required></label>
+        <label>Link (optional) <input name="siteUrl" type="url" placeholder="https://" autocomplete="off"></label>
+        <button type="submit">Add site</button>
       </form>
     </details>
     <p id="error" role="alert" hidden></p>
