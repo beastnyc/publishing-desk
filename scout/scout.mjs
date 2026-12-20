@@ -20,7 +20,11 @@ async function getJson(url) {
 
 async function fromWritingHome(base, since) {
   const out = [];
-  for (const { id } of await getJson(`${base}/api/projects`)) {
+  const listed = await getJson(`${base}/api/projects`);
+  // Writing Home answers {"projects": [...]}; accept a bare list too.
+  const projects = Array.isArray(listed) ? listed : listed?.projects;
+  if (!Array.isArray(projects)) throw new Error('/api/projects did not return a project list');
+  for (const { id } of projects) {
     const p = await getJson(`${base}/api/projects/${encodeURIComponent(id)}`);
     for (const item of p.inbox ?? []) {
       if (!item.at || new Date(item.at) <= since) continue;
