@@ -38,6 +38,7 @@ function render() {
   $('cuts').replaceChildren(...board.cuts.map(cutCard));
   renderAddSite();
   renderSites();
+  renderWeekIdeas();
   $('check').hidden = !board.week;
   if (board.week && $('check').open) loadCheck();
 }
@@ -175,6 +176,7 @@ $('new-week').addEventListener('submit', async (event) => {
 });
 
 load();
+loadIdeas();
 
 function renderAddSite() {
   const taken = new Set(board.cuts.map((c) => c.platform));
@@ -244,3 +246,57 @@ $('new-site').addEventListener('submit', async (event) => {
   form.reset();
   render();
 });
+
+const KIND = { post: 'Post idea', image: 'Image idea', trending: 'Trending' };
+let ideas = [];
+
+async function loadIdeas() {
+  const res = await fetch('/api/ideas');
+  if (!res.ok) return;
+  ideas = (await res.json()).filter((i) => i.status === 'new' || i.status === 'kept');
+  const fresh = ideas.filter((i) => i.status === 'new').length;
+  $('ideas-count').textContent = fresh ? `(${fresh} new)` : '';
+  $('idea-list').replaceChildren(...(ideas.length ? ideas.map(ideaCard)
+    : [el('li', { className: 'hint', textContent: 'No ideas waiting.' })]));
+}
+
+function ideaBody(idea) {
+  const parts = [
+    el('span', { className: `kind ${idea.kind}`, textContent: KIND[idea.kind] ?? idea.kind }),
+    el('p', { className: 'idea-text', textContent: idea.text }),
+  ];
+  if (idea.imageIdea) parts.push(el('p', { className: 'image-idea', textContent: `Image: ${idea.imageIdea}` }));
+  const meta = [idea.pillar, idea.destination && nameOf(idea.destination)].filter(Boolean).join(' · ');
+  if (meta) parts.push(el('p', { className: 'meta', textContent: meta }));
+  const src = idea.source?.url
+    ? el('a', { href: idea.source.url, textContent: idea.source.label || 'Source', target: '_blank', rel: 'noopener' })
+    : el('span', { textContent: idea.source?.label || '' });
+  const srcLine = el('p', { className: 'meta' }, 'From ', src);
+  if (idea.source?.private) srcLine.append(' ', el('span', { className: 'private', textContent: 'Private source' }));
+  parts.push(srcLine);
+  return parts;
+}
+
+function ideaCard(idea) {
+  const act = async (method, path, body) => {
+    showError('');
+    const res = await fetch(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const json = await res.json();
+    if (!res.ok) return showError(json.error);
+    await loadIdeas();
+    if (json.status === 'used') load();
+  };
+  const keep = el('button', { type: 'button', textContent: idea.status === 'kept' ? 'Kept' : 'Keep', disabled: idea.status === 'kept' });
+  keep.addEventListener('click', () => act('PATCH', `/api/ideas/${idea.id}`, { status: 'kept' }));
+  const dismiss = el('button', { type: 'button', textContent: 'Dismiss' });
+  dismiss.addEventListener('click', () => act('PATCH', `/api/ideas/${idea.id}`, { status: 'dismissed' }));
+  const use = el('button', { type: 'button', textContent: 'Use this week', className: 'primary' });
+  use.addEventListener('click', () => act('POST', `/api/ideas/${idea.id}/use`, { weekOf: board.weekOf }));
+  return el('li', { className: `idea ${idea.status}` }, ...ideaBody(idea), el('div', { className: 'actions' }, use, keep, dismiss));
+}
+
+function renderWeekIdeas() {
+  const list = board.ideas ?? [];
+  $('week-ideas').hidden = list.length === 0;
+  $('week-ideas').querySelector('ul').replaceChildren(...list.map((i) => el('li', { className: 'idea' }, ...ideaBody(i))));
+}

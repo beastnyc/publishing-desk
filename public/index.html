@@ -17,6 +17,7 @@
   </header>
   <main>
     <section id="anchor"></section>
+    <section id="week-ideas" hidden><h3>Ideas for this week</h3><ul></ul></section>
     <form id="new-week" hidden>
       <p>Nothing planned for this week yet.</p>
       <label>Lead pillar
@@ -52,6 +53,11 @@
         <button type="submit" class="primary">Save check</button>
         <p id="check-saved" hidden></p>
       </form>
+    </details>
+    <details id="ideas">
+      <summary><h2>Ideas inbox <span id="ideas-count"></span></h2></summary>
+      <p class="hint">Margot adds up to 8 ideas each morning. Nothing here posts anywhere.</p>
+      <ul id="idea-list"></ul>
     </details>
     <details id="sites">
       <summary><h2>Sites and platforms</h2></summary>
