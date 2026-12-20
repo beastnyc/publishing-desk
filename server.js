@@ -2,6 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './store.js';
+import { approveCut, editCut, markPosted, skipCut } from './cuts.js';
 import { boardFor, createWeek, InputError, isIsoDay, localDay, mondayOf } from './weeks.js';
 
 const PUBLIC = new URL('./public/', import.meta.url);
@@ -42,6 +43,24 @@ export function createServer({ store = createStore({ dir: DEFAULT_DATA }), now =
     if (req.method === 'POST' && pathname === '/api/weeks') {
       const body = await readJson(req);
       return send(res, 201, await mutate((data) => createWeek(data, body)));
+    }
+    const c = pathname.match(/^\/api\/cuts\/([^/]+)(?:\/(approve|posted|skip))?$/);
+    if (c) {
+      const [, id, action] = c;
+      if (req.method === 'PATCH' && !action) {
+        const body = await readJson(req);
+        return send(res, 200, await mutate((data) => editCut(data, id, body)));
+      }
+      if (req.method === 'POST' && action === 'approve') {
+        return send(res, 200, await mutate((data) => approveCut(data, id, now())));
+      }
+      if (req.method === 'POST' && action === 'posted') {
+        const body = await readJson(req);
+        return send(res, 200, await mutate((data) => markPosted(data, id, body, now())));
+      }
+      if (req.method === 'POST' && action === 'skip') {
+        return send(res, 200, await mutate((data) => skipCut(data, id)));
+      }
     }
     const m = pathname.match(/^\/api\/weeks\/([^/]+)$/);
     if (req.method === 'GET' && m) {

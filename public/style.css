@@ -15,13 +15,20 @@ h1 { font-family: "Dela Gothic One", system-ui, sans-serif; font-size: 1.4rem; m
 nav { display: flex; align-items: center; gap: .5rem; }
 button { font: inherit; background: var(--pink); border: 2px solid var(--ink); border-radius: .4rem; padding: .3rem .7rem; cursor: pointer; }
 .pillar { color: var(--pink-deep); text-transform: uppercase; letter-spacing: .05em; font-size: .85rem; margin-bottom: 0; }
-#cuts { list-style: none; padding: 0; display: grid; gap: .6rem; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
+#cuts { list-style: none; padding: 0; display: grid; gap: .6rem; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); }
 .cut { background: #fff; border: 2px solid var(--ink); border-radius: .5rem; padding: .7rem; }
 .cut .status { float: right; font-size: .8rem; padding: .1rem .4rem; border-radius: .3rem; background: #eee; }
 .cut.approved .status { background: var(--gold); color: #fff; }
 .cut.posted .status { background: var(--pink-deep); color: #fff; }
 .cut.skipped { opacity: .6; }
-.format { font-size: .85rem; margin: .4rem 0 0; }
+.format { display: block; font-size: .85rem; margin: .4rem 0 0; }
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+.cut-body { display: grid; gap: .5rem; margin-top: .6rem; }
+textarea { font: inherit; width: 100%; box-sizing: border-box; padding: .4rem; }
+.actions, .posted-row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.posted-row input { flex: 1 1 10rem; }
+button.primary { background: var(--pink-deep); color: #fff; }
 form { display: grid; gap: .6rem; margin: 1rem 0; }
 label { display: grid; gap: .2rem; }
 input, select { font: inherit; padding: .3rem; }
