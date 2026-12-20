@@ -9,7 +9,8 @@ Run once a day at 7 AM (America/New_York). Install: copy this folder to
 `~/.openclaw/skills/idea-scout` on the Mini. Settings live in the environment:
 `PUBLISHING_DESK_IDEAS_KEY` (required), `PUBLISHING_DESK_URL` (default `http://127.0.0.1:5194`),
 `WRITING_HOME_URL` (default `http://127.0.0.1:5193`), `SCOUT_NOTES_DIR` (the working-notes
-checkout), `SCOUT_REPOS` (comma-separated repo folders under ~/Projects).
+checkout), `SCOUT_REPOS` (comma-separated repo folders under ~/Projects), `THREADS_TOKEN` (optional,
+a Threads app token), `BLUESKY_TRENDING=off` to skip Bluesky.
 
 ## Steps
 
@@ -31,10 +32,14 @@ checkout), `SCOUT_REPOS` (comma-separated repo folders under ~/Projects).
      substack, github, or one of her sites' ids).
    - `source`: copy `label`, `url` and `private` from the material. Never drop `private: true`.
    - `dedupeKey`: copy it from the material.
-5. Save the list as JSON to `/tmp/idea-scout.json` and run
+5. Trending: run `node ~/Projects/publishing-desk/scout/scout.mjs trending`. It prints at most 3
+   topics that already match a pillar, ready to post as they are (`kind: trending`). Keep `text`
+   exactly as given: Meta's terms don't allow rewriting Threads trend data. You may add a
+   `destination`. Add them to the same list.
+6. Save the list as JSON to `/tmp/idea-scout.json` and run
    `node ~/Projects/publishing-desk/scout/scout.mjs post /tmp/idea-scout.json`. `duplicate` and
    `over limit` are fine. Anything `refused` goes in the run log.
-6. Run `node ~/Projects/publishing-desk/scout/scout.mjs done`, so tomorrow starts from now.
+7. Run `node ~/Projects/publishing-desk/scout/scout.mjs done`, so tomorrow starts from now.
 
 ## Rules
 
