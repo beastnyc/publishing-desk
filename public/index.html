@@ -4,9 +4,35 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Publishing Desk</title>
+  <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <h1>Publishing Desk</h1>
-  <p>This week's board arrives in slice 3.</p>
+  <header>
+    <h1>Publishing Desk</h1>
+    <nav>
+      <button id="prev" type="button" aria-label="Last week">&larr;</button>
+      <span id="week-label">Loading…</span>
+      <button id="next" type="button" aria-label="Next week">&rarr;</button>
+    </nav>
+  </header>
+  <main>
+    <section id="anchor"></section>
+    <form id="new-week" hidden>
+      <p>Nothing planned for this week yet.</p>
+      <label>Lead pillar
+        <select name="pillar">
+          <option>The generalist problem</option>
+          <option>Building in the open</option>
+          <option>Taking back the web</option>
+          <option>Making stories</option>
+        </select>
+      </label>
+      <label>Anchor piece title <input name="anchorTitle" autocomplete="off"></label>
+      <button type="submit">Plan this week</button>
+    </form>
+    <ul id="cuts"></ul>
+    <p id="error" role="alert" hidden></p>
+  </main>
+  <script src="/app.js" type="module"></script>
 </body>
 </html>

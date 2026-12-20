@@ -1,19 +1,75 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { createStore } from './store.js';
+import { boardFor, createWeek, InputError, isIsoDay, localDay, mondayOf } from './weeks.js';
 
 const PUBLIC = new URL('./public/', import.meta.url);
+const STATIC = {
+  '/': ['index.html', 'text/html; charset=utf-8'],
+  '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/style.css': ['style.css', 'text/css; charset=utf-8'],
+};
+const DEFAULT_DATA = fileURLToPath(new URL('./data/', import.meta.url));
 
-export function createServer() {
+function send(res, status, body) {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(body));
+}
+
+async function readJson(req) {
+  let raw = '';
+  for await (const chunk of req) raw += chunk;
+  if (!raw) return {};
+  try { return JSON.parse(raw); } catch { throw new InputError(400, 'Body is not valid JSON'); }
+}
+
+export function createServer({ store = createStore({ dir: DEFAULT_DATA }), now = () => new Date() } = {}) {
+  // One write at a time, so two quick taps can't overwrite each other.
+  let queue = Promise.resolve();
+  const mutate = (fn) => {
+    const run = queue.then(async () => {
+      const data = await store.load();
+      const result = fn(data);
+      await store.save(data);
+      return result;
+    });
+    queue = run.catch(() => {});
+    return run;
+  };
+
+  async function api(req, res, pathname) {
+    if (req.method === 'POST' && pathname === '/api/weeks') {
+      const body = await readJson(req);
+      return send(res, 201, await mutate((data) => createWeek(data, body)));
+    }
+    const m = pathname.match(/^\/api\/weeks\/([^/]+)$/);
+    if (req.method === 'GET' && m) {
+      const weekOf = m[1] === 'current' ? mondayOf(localDay(now())) : m[1];
+      if (!isIsoDay(weekOf) || mondayOf(weekOf) !== weekOf) {
+        throw new InputError(400, 'Week must be a Monday, as YYYY-MM-DD');
+      }
+      return send(res, 200, boardFor(await store.load(), weekOf));
+    }
+    send(res, 404, { error: 'Not found' });
+  }
+
   return http.createServer(async (req, res) => {
     const { pathname } = new URL(req.url, 'http://localhost');
-    if (req.method === 'GET' && pathname === '/') {
-      const html = await readFile(new URL('index.html', PUBLIC));
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      return res.end(html);
+    try {
+      if (pathname.startsWith('/api/')) return await api(req, res, pathname);
+      const file = req.method === 'GET' && STATIC[pathname];
+      if (file) {
+        res.writeHead(200, { 'content-type': file[1] });
+        return res.end(await readFile(new URL(file[0], PUBLIC)));
+      }
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end('Not found');
+    } catch (err) {
+      if (err instanceof InputError) return send(res, err.status, { error: err.message });
+      console.error(err);
+      send(res, 500, { error: 'Something went wrong on the server' });
     }
-    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
-    res.end('Not found');
   });
 }
 
