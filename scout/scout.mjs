@@ -2,12 +2,14 @@
 // Margot's idea scout helper. It gathers raw material; Margot writes the ideas.
 //   node scout/scout.mjs gather            -> JSON of new material since the last run
 //   node scout/scout.mjs post ideas.json   -> sends Margot's ideas to Publishing Desk
+//   node scout/scout.mjs trending          -> today's trending topics that match a pillar (max 3)
 //   node scout/scout.mjs done              -> records this run, so tomorrow starts here
 import { execFile } from 'node:child_process';
 import { readdir, readFile, stat, writeFile, mkdir, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { trending } from './trending.mjs';
 
 const run = promisify(execFile);
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -135,11 +137,20 @@ async function main([cmd, arg]) {
       deskUrl: env.PUBLISHING_DESK_URL ?? 'http://127.0.0.1:5194', key: env.PUBLISHING_DESK_IDEAS_KEY, ideas,
     });
     console.log(JSON.stringify(report, null, 2));
+  } else if (cmd === 'trending') {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+    const result = await trending({
+      today,
+      blueskyUrl: env.BLUESKY_TRENDING === 'off' ? null : (env.BLUESKY_TRENDING ?? 'https://public.api.bsky.app'),
+      threadsUrl: 'https://graph.threads.com/v1.0',
+      threadsToken: env.THREADS_TOKEN,
+    });
+    console.log(JSON.stringify(result, null, 2));
   } else if (cmd === 'done') {
     await writeState(STATE);
     console.log(`Recorded this run in ${STATE}`);
   } else {
-    console.error('Usage: scout.mjs gather | post <ideas.json> | done');
+    console.error('Usage: scout.mjs gather | trending | post <ideas.json> | done');
     process.exit(2);
   }
 }
