@@ -32,10 +32,12 @@ a Threads app token), `BLUESKY_TRENDING=off` to skip Bluesky.
      substack, github, or one of her sites' ids).
    - `source`: copy `label`, `url` and `private` from the material. Never drop `private: true`.
    - `dedupeKey`: copy it from the material.
-5. Trending: run `node ~/Projects/publishing-desk/scout/scout.mjs trending`. It prints at most 3
-   topics that already match a pillar, ready to post as they are (`kind: trending`). Keep `text`
-   exactly as given: Meta's terms don't allow rewriting Threads trend data. You may add a
-   `destination`. Add them to the same list.
+5. Trending: run `node ~/Projects/publishing-desk/scout/scout.mjs trending`. It prints every
+   trending topic it could reach. You judge the fit: pick at most 3 (`pick`) that genuinely connect
+   to one of the four pillars, and skip the rest, even if that leaves none. `pillar` is only a
+   keyword guess (empty when there is none): keep it, change it, or set it for a topic you pick.
+   Keep `text` exactly as given: Meta's terms don't allow rewriting Threads trend data. Keep
+   `kind: trending`, `source` and `dedupeKey`. You may add a `destination`. Add them to the same list.
 6. Save the list as JSON to `/tmp/idea-scout.json` and run
    `node ~/Projects/publishing-desk/scout/scout.mjs post /tmp/idea-scout.json`. `duplicate` and
    `over limit` are fine. Anything `refused` goes in the run log.
