@@ -31,6 +31,24 @@
       <button type="submit">Plan this week</button>
     </form>
     <ul id="cuts"></ul>
+    <details id="check" hidden>
+      <summary><h2>Friday check</h2></summary>
+      <form id="check-form">
+        <label class="inline"><input type="checkbox" name="anchorShipped"> The anchor piece shipped</label>
+        <label>Which cut got the most replies or saves?
+          <select name="bestCutId"><option value="">Not sure yet</option></select>
+        </label>
+        <label>Notes <input name="notes" autocomplete="off"></label>
+        <div id="unmarked"></div>
+        <fieldset id="monthly" hidden>
+          <legend></legend>
+          <label>Substack subscribers <input name="substackSubscribers" type="number" min="0" step="1" inputmode="numeric"></label>
+          <label>Site visits <input name="siteVisits" type="number" min="0" step="1" inputmode="numeric"></label>
+        </fieldset>
+        <button type="submit" class="primary">Save check</button>
+        <p id="check-saved" hidden></p>
+      </form>
+    </details>
     <p id="error" role="alert" hidden></p>
   </main>
   <script src="/app.js" type="module"></script>

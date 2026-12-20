@@ -33,3 +33,8 @@ form { display: grid; gap: .6rem; margin: 1rem 0; }
 label { display: grid; gap: .2rem; }
 input, select { font: inherit; padding: .3rem; }
 #error { color: #b00020; }
+#check { margin-top: 1.5rem; border-top: 3px solid var(--gold); padding-top: .5rem; }
+#check summary h2 { display: inline; font-size: 1.2rem; }
+label.inline { display: flex; gap: .5rem; align-items: center; }
+fieldset { border: 2px solid var(--pink); border-radius: .5rem; display: grid; gap: .5rem; }
+.warn { background: #fff3cd; border-left: 4px solid var(--gold); padding: .4rem .6rem; margin: 0; }

@@ -39,7 +39,56 @@ function render() {
     );
   }
   $('cuts').replaceChildren(...board.cuts.map(cutCard));
+  $('check').hidden = !board.week;
+  if (board.week && $('check').open) loadCheck();
 }
+
+let check = null;
+async function loadCheck() {
+  const res = await fetch(`/api/weeks/${board.weekOf}/check`);
+  if (!res.ok) return;
+  check = await res.json();
+  const form = $('check-form');
+  form.anchorShipped.checked = check.anchorShipped;
+  form.notes.value = check.notes;
+  form.bestCutId.replaceChildren(el('option', { value: '', textContent: 'Not sure yet' }),
+    ...board.cuts.map((c) => el('option', { value: c.id, textContent: NAMES[c.platform] ?? c.platform, selected: c.id === check.bestCutId })));
+  $('unmarked').replaceChildren(...(check.unmarkedApproved.length
+    ? [el('p', { className: 'warn', textContent: 'Approved but not marked posted: '
+        + check.unmarkedApproved.map((c) => NAMES[c.platform] ?? c.platform).join(', ') })]
+    : []));
+  $('monthly').hidden = !check.monthlyDue;
+  if (check.monthlyDue) {
+    const label = new Date(`${check.monthlyDue}-15T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    $('monthly').querySelector('legend').textContent = `Numbers for ${label}`;
+  }
+}
+
+$('check').addEventListener('toggle', () => { if ($('check').open) loadCheck(); });
+
+$('check-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  showError('');
+  $('check-saved').hidden = true;
+  const form = event.target;
+  const res = await fetch(`/api/weeks/${board.weekOf}/check`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ anchorShipped: form.anchorShipped.checked, bestCutId: form.bestCutId.value || null, notes: form.notes.value }),
+  });
+  if (!res.ok) return showError((await res.json()).error);
+  if (check?.monthlyDue && form.substackSubscribers.value !== '' && form.siteVisits.value !== '') {
+    const m = await fetch(`/api/monthly/${check.monthlyDue}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ substackSubscribers: Number(form.substackSubscribers.value), siteVisits: Number(form.siteVisits.value) }),
+    });
+    if (!m.ok) return showError((await m.json()).error);
+  }
+  $('check-saved').textContent = 'Saved.';
+  $('check-saved').hidden = false;
+  loadCheck();
+});
 
 async function call(method, path, body) {
   showError('');

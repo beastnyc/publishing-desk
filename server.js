@@ -2,6 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './store.js';
+import { checkFor, saveCheck, saveMonthly } from './check.js';
 import { approveCut, editCut, markPosted, skipCut } from './cuts.js';
 import { boardFor, createWeek, InputError, isIsoDay, localDay, mondayOf } from './weeks.js';
 
@@ -43,6 +44,22 @@ export function createServer({ store = createStore({ dir: DEFAULT_DATA }), now =
     if (req.method === 'POST' && pathname === '/api/weeks') {
       const body = await readJson(req);
       return send(res, 201, await mutate((data) => createWeek(data, body)));
+    }
+    const k = pathname.match(/^\/api\/weeks\/(\d{4}-\d{2}-\d{2})\/check$/);
+    if (k && req.method === 'GET') {
+      return send(res, 200, checkFor(await store.load(), k[1], localDay(now())));
+    }
+    if (k && req.method === 'PUT') {
+      const body = await readJson(req);
+      return send(res, 200, await mutate((data) => saveCheck(data, k[1], body, now())));
+    }
+    if (req.method === 'GET' && pathname === '/api/monthly') {
+      return send(res, 200, (await store.load()).monthly);
+    }
+    const mo = pathname.match(/^\/api\/monthly\/([^/]+)$/);
+    if (mo && req.method === 'PUT') {
+      const body = await readJson(req);
+      return send(res, 200, await mutate((data) => saveMonthly(data, mo[1], body)));
     }
     const c = pathname.match(/^\/api\/cuts\/([^/]+)(?:\/(approve|posted|skip))?$/);
     if (c) {
