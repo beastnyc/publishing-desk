@@ -33,8 +33,13 @@ form { display: grid; gap: .6rem; margin: 1rem 0; }
 label { display: grid; gap: .2rem; }
 input, select { font: inherit; padding: .3rem; }
 #error { color: #b00020; }
-#check { margin-top: 1.5rem; border-top: 3px solid var(--gold); padding-top: .5rem; }
-#check summary h2 { display: inline; font-size: 1.2rem; }
+#check, #sites { margin-top: 1.5rem; border-top: 3px solid var(--gold); padding-top: .5rem; }
+#check summary h2, #sites summary h2 { display: inline; font-size: 1.2rem; }
 label.inline { display: flex; gap: .5rem; align-items: center; }
 fieldset { border: 2px solid var(--pink); border-radius: .5rem; display: grid; gap: .5rem; }
 .warn { background: #fff3cd; border-left: 4px solid var(--gold); padding: .4rem .6rem; margin: 0; }
+.add-site { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
+.add-site label { flex: 1 1 12rem; }
+#site-list { list-style: none; padding: 0; display: grid; gap: .6rem; }
+.site { display: grid; gap: .3rem; background: #fff; border: 2px solid var(--ink); border-radius: .5rem; padding: .6rem; }
+.site .kind { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--pink-deep); }

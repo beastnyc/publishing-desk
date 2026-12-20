@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { createStore } from './store.js';
 import { checkFor, saveCheck, saveMonthly } from './check.js';
 import { approveCut, editCut, markPosted, skipCut } from './cuts.js';
-import { boardFor, createWeek, InputError, isIsoDay, localDay, mondayOf } from './weeks.js';
+import { addDestination, destinationsOf, editDestination } from './destinations.js';
+import { addCutToWeek, boardFor, createWeek, InputError, isIsoDay, localDay, mondayOf } from './weeks.js';
 
 const PUBLIC = new URL('./public/', import.meta.url);
 const STATIC = {
@@ -44,6 +45,23 @@ export function createServer({ store = createStore({ dir: DEFAULT_DATA }), now =
     if (req.method === 'POST' && pathname === '/api/weeks') {
       const body = await readJson(req);
       return send(res, 201, await mutate((data) => createWeek(data, body)));
+    }
+    if (pathname === '/api/destinations' && req.method === 'GET') {
+      return send(res, 200, destinationsOf(await store.load()));
+    }
+    if (pathname === '/api/destinations' && req.method === 'POST') {
+      const body = await readJson(req);
+      return send(res, 201, await mutate((data) => addDestination(data, body)));
+    }
+    const d = pathname.match(/^\/api\/destinations\/([^/]+)$/);
+    if (d && req.method === 'PATCH') {
+      const body = await readJson(req);
+      return send(res, 200, await mutate((data) => editDestination(data, d[1], body)));
+    }
+    const wc = pathname.match(/^\/api\/weeks\/(\d{4}-\d{2}-\d{2})\/cuts$/);
+    if (wc && req.method === 'POST') {
+      const body = await readJson(req);
+      return send(res, 201, await mutate((data) => addCutToWeek(data, wc[1], body)));
     }
     const k = pathname.match(/^\/api\/weeks\/(\d{4}-\d{2}-\d{2})\/check$/);
     if (k && req.method === 'GET') {
