@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fff7f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c1a22" media="(prefers-color-scheme: dark)">
   <title>Publishing Desk</title>
   <link rel="stylesheet" href="/style.css">
 </head>
@@ -33,7 +36,7 @@
         </select>
       </label>
       <label>Anchor piece title <input name="anchorTitle" autocomplete="off"></label>
-      <button type="submit">Plan this week</button>
+      <button type="submit" class="primary">Plan this week</button>
     </form>
     <ul id="cuts"></ul>
     <form id="add-site" class="add-site" hidden>
