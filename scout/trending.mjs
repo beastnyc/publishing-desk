@@ -1,4 +1,5 @@
-// Trending topics for Margot's scout. Only topics that match one of Bianca's pillars are kept.
+// Trending topics for Margot's scout. Every topic comes through; Margot judges which fit Bianca's
+// pillars and posts at most PICK of them. The keyword match is only a guess to help her.
 
 const PILLAR_WORDS = {
   'The generalist problem': ['generalist', 'multipotential', 'multipotentialite', 'polymath', 'polyversatil', 'renaissance person',
@@ -23,7 +24,7 @@ export function matchPillar(text) {
   return null;
 }
 
-const MAX = 3;
+const PICK = 3; // the desk also caps trending ideas at 3 a day
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 async function getJson(url) {
@@ -70,12 +71,14 @@ export async function trending({ today, blueskyUrl, threadsUrl, threadsToken }) 
   for (const [label, job] of jobs) {
     try {
       for (const t of await job()) {
-        const pillar = matchPillar(t.match);
-        if (pillar) topics.push({ kind: 'trending', text: t.text, pillar, source: t.source, dedupeKey: t.dedupeKey });
+        const pillar = matchPillar(t.match) ?? '';
+        topics.push({ kind: 'trending', text: t.text, pillar, source: t.source, dedupeKey: t.dedupeKey });
       }
     } catch (err) {
       problems.push(`${label} trending: ${err.message}`);
     }
   }
-  return { topics: topics.slice(0, MAX), problems };
+  // Keyword guesses first (sort is stable, so each network's order is kept).
+  topics.sort((a, b) => (b.pillar ? 1 : 0) - (a.pillar ? 1 : 0));
+  return { pick: PICK, topics, problems };
 }

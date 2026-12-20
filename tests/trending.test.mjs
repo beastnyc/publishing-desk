@@ -28,19 +28,20 @@ test('matchPillar finds the pillar a topic belongs to, or nothing', () => {
   assert.equal(matchPillar('Paint drying'), null); // "ai" inside a word must not match
 });
 
-test('Bluesky trending topics are kept only when they match a pillar', async () => {
+test('every Bluesky topic comes through for Margot to judge, with a keyword guess at the pillar', async () => {
   const bsky = await fake([['/xrpc/app.bsky.unspecced.getTrendingTopics', {
     topics: [
-      { topic: 'IndieWeb', displayName: 'IndieWeb', link: '/profile/trending.bsky.app/feed/indieweb' },
       { topic: 'NFL', displayName: 'NFL', link: '/profile/trending.bsky.app/feed/nfl' },
+      { topic: 'IndieWeb', displayName: 'IndieWeb', link: '/profile/trending.bsky.app/feed/indieweb' },
     ],
     suggested: [],
   }]]);
   try {
     const { topics, problems } = await trending({ today: TODAY, blueskyUrl: bsky.url });
     assert.deepEqual(problems, []);
-    assert.equal(topics.length, 1);
-    const [t] = topics;
+    assert.equal(topics.length, 2, 'no keyword filter: Margot sees them all');
+    // Keyword guesses come first, so the likely fits are on top.
+    const [t, other] = topics;
     assert.equal(t.kind, 'trending');
     assert.equal(t.text, 'IndieWeb');
     assert.equal(t.pillar, 'Taking back the web');
@@ -48,6 +49,8 @@ test('Bluesky trending topics are kept only when they match a pillar', async () 
     assert.equal(t.source.url, 'https://bsky.app/profile/trending.bsky.app/feed/indieweb');
     assert.equal(t.source.private, false);
     assert.equal(t.dedupeKey, `trend:bluesky:indieweb:${TODAY}`);
+    assert.equal(other.text, 'NFL');
+    assert.equal(other.pillar, '', 'no guess: Margot picks the pillar if it fits at all');
   } finally { await bsky.close(); }
 });
 
@@ -65,7 +68,8 @@ test('Threads trending is used only with a token, for the US, shown as Meta send
     const { topics } = await trending({ today: TODAY, threadsUrl: threads.url, threadsToken: 'TH|1|secret' });
     assert.match(threads.seen[0], /country_code=US/);
     assert.match(threads.seen[0], /access_token=TH%7C1%7Csecret/);
-    assert.equal(topics.length, 1);
+    assert.equal(topics.length, 2);
+    assert.equal(topics[1].pillar, '');
     assert.equal(topics[0].text, 'Personal websites are back: People are leaving feeds for their own sites');
     assert.equal(topics[0].source.label, 'Threads trending (US)');
     assert.equal(topics[0].dedupeKey, `trend:threads:111:${TODAY}`);
@@ -83,10 +87,11 @@ test('a trending source that fails is reported and the other still comes through
   } finally { await bsky.close(); await threads.close(); }
 });
 
-test('at most 3 trending topics come through, matching the daily limit', async () => {
-  const bsky = await fake([['/xrpc/', { topics: ['Indie web', 'Personal websites', 'RSS readers', 'Blogging'].map((t) => ({ topic: t, link: '/x' })) }]]);
+test('more than 3 topics come through; Margot picks at most 3 and the desk caps the day at 3', async () => {
+  const bsky = await fake([['/xrpc/', { topics: ['Indie web', 'Personal websites', 'RSS readers', 'Blogging', 'Snow'].map((t) => ({ topic: t, link: '/x' })) }]]);
   try {
-    const { topics } = await trending({ today: TODAY, blueskyUrl: bsky.url });
-    assert.equal(topics.length, 3);
+    const { topics, pick } = await trending({ today: TODAY, blueskyUrl: bsky.url });
+    assert.equal(topics.length, 5);
+    assert.equal(pick, 3);
   } finally { await bsky.close(); }
 });

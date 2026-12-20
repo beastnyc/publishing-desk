@@ -2,7 +2,7 @@
 // Margot's idea scout helper. It gathers raw material; Margot writes the ideas.
 //   node scout/scout.mjs gather            -> JSON of new material since the last run
 //   node scout/scout.mjs post ideas.json   -> sends Margot's ideas to Publishing Desk
-//   node scout/scout.mjs trending          -> today's trending topics that match a pillar (max 3)
+//   node scout/scout.mjs trending          -> today's trending topics, for Margot to pick up to 3
 //   node scout/scout.mjs done              -> records this run, so tomorrow starts here
 import { execFile } from 'node:child_process';
 import { readdir, readFile, stat, writeFile, mkdir, rename } from 'node:fs/promises';
