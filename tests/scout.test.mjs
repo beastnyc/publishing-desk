@@ -12,11 +12,12 @@ import { createStore } from '../store.js';
 const SINCE = new Date('2027-01-05T12:00:00Z');
 const tmp = (p) => mkdtemp(path.join(tmpdir(), p));
 
-async function fakeWritingHome(projects) {
+async function fakeWritingHome(projects, { wrapped = false } = {}) {
   const server = http.createServer((req, res) => {
     res.setHeader('content-type', 'application/json');
     if (req.url === '/api/projects') {
-      return res.end(JSON.stringify(projects.map(({ id, title }) => ({ id, title }))));
+      const list = projects.map(({ id, title }) => ({ id, title }));
+      return res.end(JSON.stringify(wrapped ? { projects: list } : list));
     }
     const p = projects.find((x) => req.url === `/api/projects/${x.id}`);
     if (p) return res.end(JSON.stringify(p));
@@ -39,6 +40,18 @@ test('gathers new Writing Home inbox items since the last run, as private', asyn
     assert.equal(found[0].dedupeKey, 'wh:inbox:in_new');
     assert.equal(found[0].private, true);
     assert.match(found[0].label, /Genre-less/);
+  } finally { await wh.close(); }
+});
+
+test('reads the project list whether Writing Home wraps it in {projects} or not', async () => {
+  // The live Writing Home on the Mini answers {"projects":[...]}.
+  const wh = await fakeWritingHome([{
+    id: 'inbox', title: 'Inbox', inbox: [{ id: 'in_1', text: 'Tabs as a personality test', at: '2027-01-06T09:00:00Z' }],
+  }], { wrapped: true });
+  try {
+    const found = await gather({ since: SINCE, writingHomeUrl: wh.url });
+    assert.deepEqual(found.problems, []);
+    assert.deepEqual(found.map((c) => c.text), ['Tabs as a personality test']);
   } finally { await wh.close(); }
 });
 
