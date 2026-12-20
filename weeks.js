@@ -34,6 +34,7 @@ export function boardFor(data, weekOf) {
     week: data.weeks.find((w) => w.weekOf === weekOf) ?? null,
     cuts: data.cuts.filter((c) => c.weekOf === weekOf).sort((a, b) => rank(a) - rank(b)),
     destinations: destinationsOf(data),
+    ideas: (data.ideas ?? []).filter((i) => i.usedInWeek === weekOf),
   };
   function rank(cut) {
     const i = destinationsOf(data).findIndex((d) => d.id === cut.platform);

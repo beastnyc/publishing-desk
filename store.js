@@ -1,7 +1,7 @@
 import * as realFs from 'node:fs/promises';
 import path from 'node:path';
 
-export const EMPTY = Object.freeze({ weeks: [], cuts: [], checks: [], monthly: [] });
+export const EMPTY = Object.freeze({ weeks: [], cuts: [], checks: [], monthly: [], ideas: [] });
 const KEEP_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
 

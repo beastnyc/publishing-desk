@@ -2,6 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './store.js';
+import { addIdea, keyMatches, listIdeas, setIdeaStatus, useIdea } from './ideas.js';
 import { checkFor, saveCheck, saveMonthly } from './check.js';
 import { approveCut, editCut, markPosted, skipCut } from './cuts.js';
 import { addDestination, destinationsOf, editDestination } from './destinations.js';
@@ -27,7 +28,11 @@ async function readJson(req) {
   try { return JSON.parse(raw); } catch { throw new InputError(400, 'Body is not valid JSON'); }
 }
 
-export function createServer({ store = createStore({ dir: DEFAULT_DATA }), now = () => new Date() } = {}) {
+export function createServer({
+  store = createStore({ dir: DEFAULT_DATA }),
+  now = () => new Date(),
+  ideasKey = process.env.PUBLISHING_DESK_IDEAS_KEY ?? '',
+} = {}) {
   // One write at a time, so two quick taps can't overwrite each other.
   let queue = Promise.resolve();
   const mutate = (fn) => {
@@ -45,6 +50,26 @@ export function createServer({ store = createStore({ dir: DEFAULT_DATA }), now =
     if (req.method === 'POST' && pathname === '/api/weeks') {
       const body = await readJson(req);
       return send(res, 201, await mutate((data) => createWeek(data, body)));
+    }
+    if (pathname === '/api/ideas' && req.method === 'POST') {
+      if (!ideasKey) throw new InputError(503, 'Ideas key is not set on this server');
+      const given = (req.headers.authorization ?? '').replace(/^Bearer /, '');
+      if (!keyMatches(given, ideasKey)) throw new InputError(401, 'Wrong or missing ideas key');
+      const body = await readJson(req);
+      return send(res, 201, await mutate((data) => addIdea(data, body, now())));
+    }
+    if (pathname === '/api/ideas' && req.method === 'GET') {
+      const status = new URL(req.url, 'http://localhost').searchParams.get('status');
+      return send(res, 200, listIdeas(await store.load(), status));
+    }
+    const idm = pathname.match(/^\/api\/ideas\/([^/]+)(\/use)?$/);
+    if (idm && req.method === 'PATCH' && !idm[2]) {
+      const body = await readJson(req);
+      return send(res, 200, await mutate((data) => setIdeaStatus(data, idm[1], body)));
+    }
+    if (idm && req.method === 'POST' && idm[2]) {
+      const body = await readJson(req);
+      return send(res, 200, await mutate((data) => useIdea(data, idm[1], body)));
     }
     if (pathname === '/api/destinations' && req.method === 'GET') {
       return send(res, 200, destinationsOf(await store.load()));
