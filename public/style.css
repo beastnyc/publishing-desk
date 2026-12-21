@@ -418,3 +418,19 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .mchip.posted { background: #233026; }
 .mmore { font-size: 11px; color: var(--muted); }
 @media (max-width: 900px) { .month { grid-template-columns: repeat(7, minmax(2.6rem, 1fr)); overflow-x: auto; } .mchip span:last-child { display: none; } }
+
+/* ---- Ideas board (redesign slice 5) ---- */
+.new-idea { display: flex; gap: 8px; margin: 0 0 8px; max-width: 40rem; }
+.new-idea input { flex: 1; }
+.board { display: grid; grid-template-columns: repeat(4, minmax(14rem, 1fr)); gap: 10px; overflow-x: auto; align-items: start; }
+.board-col { padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); min-height: 12rem; }
+.board-col h3 { display: flex; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--ink); margin: 2px 4px 10px; }
+.board-col h3 b { padding: 0 7px; border-radius: 999px; background: #26262b; color: var(--muted); font-size: 11px; font-weight: 600; }
+.board-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.board-list .idea { padding: 10px; gap: 4px; font-size: 13px; cursor: grab; }
+.board-list .idea.mine { border-left: 2px solid var(--pink); }
+.board-list .idea .actions { gap: 6px; margin-top: 4px; }
+.board-list .idea .actions button { flex: 0 1 auto; padding: 4px 9px; font-size: 12px; }
+.board-list .idea-text { font-weight: 500; }
+.board-empty { padding: 10px 4px; }
+.board-col.used .idea { opacity: .7; cursor: default; }

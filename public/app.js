@@ -1,4 +1,4 @@
-import { parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar, substackEditorUrl, publishList, expandDays, DAY_CHOICES, DAY_SHORT, composerChecks, monthGrid, shiftMonth } from './route.js';
+import { parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar, substackEditorUrl, publishList, expandDays, DAY_CHOICES, DAY_SHORT, composerChecks, monthGrid, shiftMonth, ideaColumns } from './route.js';
 
 const $ = (id) => document.getElementById(id);
 const nameOf = (id) => board?.destinations?.find((d) => d.id === id)?.name ?? id;
@@ -65,9 +65,12 @@ $('new-post').addEventListener('click', (event) => {
 
 // ---- New post window: write once, pick channels, see each preview ----
 const picked = new Set();
-function openComposer() {
+let composerIdea = null;
+function openComposer(idea = null) {
   picked.clear();
-  $('composer-text').value = '';
+  composerIdea = idea;
+  if (idea?.destination) picked.add(idea.destination);
+  $('composer-text').value = idea ? idea.text : '';
   $('composer-week').textContent = 'Goes into the week of ' + new Date(`${board.weekOf}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
   renderComposer();
   $('composer').showModal();
@@ -105,13 +108,14 @@ for (const b of document.querySelectorAll('#composer [data-action]')) {
     showError('');
     const res = await fetch('/api/posts', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ weekOf: board.weekOf, text: $('composer-text').value, channels: [...picked], action: b.dataset.action }),
+      body: JSON.stringify({ weekOf: board.weekOf, text: $('composer-text').value, channels: [...picked], action: b.dataset.action, ...(composerIdea ? { ideaId: composerIdea.id } : {}) }),
     });
     const json = await res.json();
     if (!res.ok) { $('composer-counts').textContent = json.error; $('composer-counts').classList.add('err'); return; }
     $('composer-counts').classList.remove('err');
     board.cuts.push(...json);
     $('composer').close();
+    if (composerIdea) loadIdeas();
     render();
     if (mode === 'list') loadPublishList();
   });
@@ -719,13 +723,48 @@ let ideas = [];
 async function loadIdeas() {
   const res = await fetch('/api/ideas');
   if (!res.ok) return;
-  ideas = (await res.json()).filter((i) => i.status === 'new' || i.status === 'kept');
+  ideas = (await res.json()).filter((i) => i.status !== 'dismissed');
   const fresh = ideas.filter((i) => i.status === 'new').length;
   $('ideas-count').textContent = fresh ? String(fresh) : '';
   renderFreshIdeas();
-  $('idea-list').replaceChildren(...(ideas.length ? ideas.map(ideaCard)
-    : [el('li', { className: 'hint', textContent: 'No ideas waiting.' })]));
+  renderIdeaBoard();
 }
+
+// Columns like Buffer's Ideas board. Dragging changes the status; Used comes from making a post.
+function renderIdeaBoard() {
+  $('idea-board').replaceChildren(...ideaColumns(ideas).map((col) => {
+    const list = el('ul', { className: 'board-list' }, ...(col.ideas.length ? col.ideas.map(ideaCard)
+      : [el('li', { className: 'hint board-empty', textContent: col.key === 'new' ? 'Margot\'s next ideas land here.' : 'Nothing here.' })]));
+    const column = el('section', { className: `board-col ${col.key}` },
+      el('h3', {}, col.label, el('b', { textContent: String(col.ideas.length) })), list);
+    if (col.key !== 'used') {
+      column.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/x-idea')) { e.preventDefault(); column.classList.add('drop'); } });
+      column.addEventListener('dragleave', () => column.classList.remove('drop'));
+      column.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        column.classList.remove('drop');
+        const id = e.dataTransfer.getData('text/x-idea');
+        const idea = ideas.find((i) => i.id === id);
+        if (!idea || idea.status === col.key || col.key === 'new') return;
+        showError('');
+        const r = await fetch(`/api/ideas/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: col.key }) });
+        if (!r.ok) return showError((await r.json()).error);
+        loadIdeas();
+      });
+    }
+    return column;
+  }));
+}
+
+$('new-idea').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  showError('');
+  const res = await fetch('/api/ideas/mine', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: event.target.ideaText.value }) });
+  const json = await res.json();
+  if (!res.ok) return showError(json.error);
+  event.target.reset();
+  loadIdeas();
+});
 
 function ideaBody(idea) {
   const parts = [
@@ -757,9 +796,13 @@ function ideaCard(idea) {
   keep.addEventListener('click', () => act('PATCH', `/api/ideas/${idea.id}`, { status: 'kept' }));
   const dismiss = el('button', { type: 'button', textContent: 'Dismiss' });
   dismiss.addEventListener('click', () => act('PATCH', `/api/ideas/${idea.id}`, { status: 'dismissed' }));
-  const use = el('button', { type: 'button', textContent: 'Use this week', className: 'primary' });
-  use.addEventListener('click', () => act('POST', `/api/ideas/${idea.id}/use`, { weekOf: board.weekOf }));
-  return el('li', { className: `idea ${idea.status}` }, ...ideaBody(idea), el('div', { className: 'actions' }, use, keep, dismiss));
+  const make = el('button', { type: 'button', textContent: 'Make a post', className: 'primary' });
+  make.addEventListener('click', () => (board?.week ? openComposer(idea) : showError('Plan this week first (Publish), then make a post from this idea.')));
+  const buttons = idea.status === 'used' ? [] : idea.status === 'new' ? [make, keep, dismiss] : [make, dismiss];
+  const card = el('li', { className: `idea ${idea.status}${idea.author === 'bianca' ? ' mine' : ''}`, draggable: idea.status !== 'used' },
+    ...ideaBody(idea), ...(buttons.length ? [el('div', { className: 'actions' }, ...buttons)] : []));
+  card.addEventListener('dragstart', (e) => e.dataTransfer.setData('text/x-idea', idea.id));
+  return card;
 }
 
 function renderFreshIdeas() {

@@ -188,3 +188,7 @@ export function shiftMonth(month, n) {
   d.setUTCMonth(d.getUTCMonth() + n);
   return d.toISOString().slice(0, 7);
 }
+
+// ---- Ideas board (Create) ----
+const IDEA_COLUMNS = [['new', 'New ideas'], ['kept', 'Saved'], ['drafting', 'Drafting'], ['used', 'Used']];
+export const ideaColumns = (ideas) => IDEA_COLUMNS.map(([key, label]) => ({ key, label, ideas: ideas.filter((i) => i.status === key) }));
