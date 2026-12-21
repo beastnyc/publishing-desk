@@ -119,6 +119,7 @@
       <div id="create-tabs" class="tabs" role="tablist" aria-label="Create">
         <button type="button" role="tab" data-create="ideas" aria-selected="true">Ideas</button>
         <button type="button" role="tab" data-create="templates" aria-selected="false">Templates</button>
+        <button type="button" role="tab" data-create="feeds" aria-selected="false">Feeds</button>
       </div>
       <div id="create-ideas">
       <form id="new-idea" class="new-idea">
@@ -127,6 +128,18 @@
       </form>
       <p class="hint">Margot adds up to 8 ideas each morning. Drag a card to another column, or press Make a post. Nothing here posts anywhere.</p>
       <div id="idea-board" class="board"></div>
+      </div>
+      <div id="create-feeds" hidden>
+        <p class="hint">Sites and Bluesky accounts you like, to spark your own ideas. Save a post as an idea and it keeps the link to where it came from. Instagram, TikTok and Threads have no public feeds to read.</p>
+        <form id="new-feed" class="new-idea">
+          <input name="feedName" placeholder="Name" autocomplete="off" aria-label="Feed name" class="feed-name">
+          <input name="feedUrl" type="url" placeholder="https:// site feed or bsky.app profile" autocomplete="off" aria-label="Feed link" required>
+          <button type="submit">Add feed</button>
+        </form>
+        <div class="feeds">
+          <nav id="feed-list" class="feed-list" aria-label="Feeds"></nav>
+          <div id="feed-items" class="feed-items"></div>
+        </div>
       </div>
       <div id="create-templates" hidden>
         <p class="hint">Shapes for a post, with [blanks] for your words. Use one to open the New post window.</p>
