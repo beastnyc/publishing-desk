@@ -346,3 +346,27 @@ input, select, textarea { font-size: 14px; border-radius: 9px; background: #1919
 .pv-icon.tiktok { background: #4fe3dd; }
 .pv-icon.substack { background: #ff7a33; }
 .pv-icon.github { background: #8d8d96; }
+
+/* ---- Publish list and posting times (redesign slice 2) ---- */
+.filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 14px; }
+.filter button { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; font-size: 13px; color: var(--muted); }
+.filter button[aria-pressed="true"] { background: var(--accent-bg); border-color: transparent; color: var(--accent); }
+.list-day { margin-bottom: 18px; }
+.list-day h3 { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--ink); font-weight: 600; margin: 0 0 6px; }
+.slot { display: grid; grid-template-columns: 5.5rem 10px minmax(0, 1fr) auto; gap: 10px; align-items: center;
+  padding: 11px 14px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; background: var(--card); color: var(--ink); text-decoration: none; }
+a.slot:hover { border-color: var(--accent); }
+.slot.open { background: transparent; border-style: dashed; color: var(--dim); }
+.slot-time { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.slot-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slot-who { font-size: 12px; color: var(--muted); }
+#posting-times { display: grid; gap: 8px; margin: 10px 0 28px; max-width: 46rem; }
+.times-row { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 8px 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.times-name { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.time-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.time-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 9px; border-radius: 999px; background: #26262b; font-size: 12px; font-variant-numeric: tabular-nums; }
+.chip-x { padding: 0 6px; border: 0; font-size: 14px; line-height: 1.2; color: var(--muted); }
+.times-add { grid-column: 2; display: flex; gap: 6px; }
+.times-add select, .times-add input { width: auto; padding: 6px 8px; }
+.times-add button { padding: 6px 10px; }
+@media (max-width: 760px) { .times-row { grid-template-columns: 1fr; } .times-add { grid-column: 1; } .slot { grid-template-columns: 4.6rem 10px minmax(0, 1fr); } .slot-who { display: none; } }

@@ -98,3 +98,52 @@ export function substackEditorUrl(link) {
     return `${u.origin}/publish/post?type=newsletter`;
   } catch { return null; }
 }
+
+// ---- Posting times and the Publish list ----
+const WEEK = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+export const DAY_CHOICES = [['every', 'Every day'], ['weekdays', 'Weekdays'], ['weekends', 'Weekends'],
+  ['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
+export const DAY_SHORT = { sun: 'Sun', mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat' };
+
+export function expandDays(choice) {
+  if (choice === 'every') return [...WEEK];
+  if (choice === 'weekdays') return WEEK.slice(1, 6);
+  if (choice === 'weekends') return ['sun', 'sat'];
+  return WEEK.includes(choice) ? [choice] : [];
+}
+
+export const clock = (d) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' })
+  .format(d).replace(/\u202f/g, ' ');
+
+// Upcoming posting-time slots (per channel) plus anything scheduled off-slot, by day.
+export function publishList(slotsByChannel, cuts, now = new Date()) {
+  const byId = new Map(cuts.map((c) => [c.id, c]));
+  const items = [];
+  const seen = new Set();
+  for (const [channel, slots] of Object.entries(slotsByChannel)) {
+    for (const s of slots) {
+      const cut = s.cutId ? byId.get(s.cutId) ?? null : null;
+      if (cut) seen.add(cut.id);
+      items.push({ at: s.at, channel, cut });
+    }
+  }
+  for (const c of cuts) {
+    if (c.scheduledAt && !seen.has(c.id) && new Date(c.scheduledAt) > now) items.push({ at: c.scheduledAt, channel: c.platform, cut: c });
+  }
+  items.sort((a, b) => a.at.localeCompare(b.at) || a.channel.localeCompare(b.channel));
+  const today = dayOf(now);
+  const tomorrow = dayOf(new Date(now.getTime() + 86400000));
+  const days = [];
+  for (const it of items) {
+    const d = new Date(it.at);
+    const key = dayOf(d);
+    let day = days.at(-1);
+    if (!day || day.key !== key) {
+      const label = key === today ? 'Today' : key === tomorrow ? 'Tomorrow'
+        : new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'long', month: 'long', day: 'numeric' }).format(d);
+      days.push(day = { key, label, items: [] });
+    }
+    day.items.push({ ...it, time: clock(d) });
+  }
+  return days.map(({ label, items: list }) => ({ label, items: list }));
+}
