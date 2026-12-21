@@ -9,6 +9,7 @@ import { checkFor, saveCheck, saveMonthly } from './check.js';
 import { approveCut, editCut, markPosted, scheduleCut, skipCut } from './cuts.js';
 import { addDestination, destinationsOf, editDestination } from './destinations.js';
 import { createPublisher } from './publisher.js';
+import { createPosts } from './posts.js';
 import { nextFreeSlot, postingTimesOf, setPostingTimes, slotsFor } from './posting-times.js';
 import { checkMix, mediaStore, readBody } from './media.js';
 import path from 'node:path';
@@ -112,6 +113,10 @@ export function createServer({
     if (d && req.method === 'PATCH') {
       const body = await readJson(req);
       return send(res, 200, await mutate((data) => editDestination(data, d[1], body)));
+    }
+    if (pathname === '/api/posts' && req.method === 'POST') {
+      const body = await readJson(req);
+      return send(res, 201, await mutate((data) => createPosts(data, body, now())));
     }
     if (pathname === '/api/posting-times' && req.method === 'GET') {
       return send(res, 200, postingTimesOf(await store.load()));

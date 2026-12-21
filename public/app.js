@@ -1,4 +1,4 @@
-import { parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar, substackEditorUrl, publishList, expandDays, DAY_CHOICES, DAY_SHORT } from './route.js';
+import { parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar, substackEditorUrl, publishList, expandDays, DAY_CHOICES, DAY_SHORT, composerChecks } from './route.js';
 
 const $ = (id) => document.getElementById(id);
 const nameOf = (id) => board?.destinations?.find((d) => d.id === id)?.name ?? id;
@@ -56,10 +56,66 @@ function renderChannels() {
   }));
 }
 
-$('new-post').addEventListener('click', () => {
-  // A new post is a channel added to this week; with no week yet, plan the week first.
-  setTimeout(() => (board?.week ? $('add-site').destination : $('new-week').anchorTitle)?.focus(), 0);
+$('new-post').addEventListener('click', (event) => {
+  // With no week yet, plan the week first; otherwise open the New post window.
+  if (!board?.week) { setTimeout(() => $('new-week').anchorTitle?.focus(), 0); return; }
+  event.preventDefault();
+  openComposer();
 });
+
+// ---- New post window: write once, pick channels, see each preview ----
+const picked = new Set();
+function openComposer() {
+  picked.clear();
+  $('composer-text').value = '';
+  $('composer-week').textContent = 'Goes into the week of ' + new Date(`${board.weekOf}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
+  renderComposer();
+  $('composer').showModal();
+  $('composer-text').focus();
+}
+function renderComposer() {
+  const channels = board.destinations.filter((d) => d.active);
+  $('composer-channels').replaceChildren(...channels.map((d) => {
+    const b = el('button', { type: 'button' }, el('span', { className: `dot ${d.id}` }), d.name);
+    b.setAttribute('aria-pressed', String(picked.has(d.id)));
+    b.addEventListener('click', () => { if (picked.has(d.id)) picked.delete(d.id); else picked.add(d.id); renderComposer(); });
+    return b;
+  }));
+  renderComposerPreviews();
+}
+function renderComposerPreviews() {
+  const text = $('composer-text').value;
+  const checks = composerChecks(text, [...picked]);
+  // Too long for a channel: it can still be saved as a draft, but not approved or queued.
+  const over = checks.filter((c) => c.over);
+  for (const b of document.querySelectorAll('#composer [data-action="approve"], #composer [data-action="queue"]')) {
+    b.disabled = over.length > 0;
+    b.title = over.length ? `Too long for ${over.map((c) => nameOf(c.channel)).join(', ')}` : '';
+  }
+  $('composer-counts').textContent = checks.filter((c) => c.limit).map((c) => `${nameOf(c.channel)} ${c.count}/${c.limit}`).join(' · ');
+  $('composer-previews').replaceChildren(...(checks.length ? checks.map((c) => el('div', { className: `cprev${c.over ? ' over' : ''}` },
+    el('p', { className: 'cprev-head' }, el('span', { className: `dot ${c.channel}` }), nameOf(c.channel),
+      ...(c.over ? [el('span', { className: 'warn', textContent: `${c.count - c.limit} over` })] : [])),
+    el('p', { className: text.trim() ? 'pv-text' : 'pv-text empty', textContent: text.trim() ? text : 'Your text shows here.' })))
+    : [el('p', { className: 'hint', textContent: 'Pick one or more channels above.' })]));
+}
+$('composer-text').addEventListener('input', renderComposerPreviews);
+for (const b of document.querySelectorAll('#composer [data-action]')) {
+  b.addEventListener('click', async () => {
+    showError('');
+    const res = await fetch('/api/posts', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ weekOf: board.weekOf, text: $('composer-text').value, channels: [...picked], action: b.dataset.action }),
+    });
+    const json = await res.json();
+    if (!res.ok) { $('composer-counts').textContent = json.error; $('composer-counts').classList.add('err'); return; }
+    $('composer-counts').classList.remove('err');
+    board.cuts.push(...json);
+    $('composer').close();
+    render();
+    if (mode === 'list') loadPublishList();
+  });
+}
 
 function renderCutDetail() {
   const cut = board.cuts.find((c) => c.id === route.cutId);
