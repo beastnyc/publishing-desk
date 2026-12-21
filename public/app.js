@@ -1,4 +1,4 @@
-import { parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar, substackEditorUrl, publishList, expandDays, DAY_CHOICES, DAY_SHORT, composerChecks } from './route.js';
+import { parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar, substackEditorUrl, publishList, expandDays, DAY_CHOICES, DAY_SHORT, composerChecks, monthGrid, shiftMonth } from './route.js';
 
 const $ = (id) => document.getElementById(id);
 const nameOf = (id) => board?.destinations?.find((d) => d.id === id)?.name ?? id;
@@ -318,28 +318,98 @@ for (const b of $('mode').querySelectorAll('button')) b.addEventListener('click'
 
 function chip(cut) {
   const name = nameOf(cut.platform);
-  const a = el('a', { className: `chip-post ${tabOf(cut)}`, href: `#cut/${cut.id}` },
+  const a = el('a', { className: `chip-post ${tabOf(cut)}`, href: `#cut/${cut.id}`, draggable: cut.status === 'approved' },
     el('span', { className: `pv-icon ${cut.platform}`, textContent: name.slice(0, 1) }),
     el('span', { className: 'chip-body' },
       el('strong', { textContent: cut.time ? `${cut.time} · ${name}` : name }),
       el('span', { textContent: preview(cut.text, 60) })),
     el('span', { className: 'status', textContent: (cut.publishError ? '⚠ ' : '') + ({ scheduled: 'Scheduled', posted: 'Posted', approved: 'Approved', draft: 'Draft' }[tabOf(cut)] ?? '') }));
+  if (cut.status === 'approved') a.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-cut', cut.id); e.dataTransfer.effectAllowed = 'move'; });
   return a;
 }
 
+// ---- Drag a post onto a day (or onto No date) ----
+function dropZone(node, day) {
+  node.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/x-cut')) { e.preventDefault(); node.classList.add('drop'); } });
+  node.addEventListener('dragleave', () => node.classList.remove('drop'));
+  node.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    node.classList.remove('drop');
+    const id = e.dataTransfer.getData('text/x-cut');
+    if (!id) return;
+    const moved = await moveCut(id, day);
+    if (moved && range === 'month') loadMonth();
+  });
+  return node;
+}
+async function moveCut(id, day) {
+  showError('');
+  const res = await fetch(`/api/cuts/${encodeURIComponent(id)}/move`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ day }),
+  });
+  const json = await res.json();
+  if (!res.ok) { showError(json.error); return null; }
+  board.cuts = board.cuts.map((c) => (c.id === json.id ? json : c));
+  render();
+  return json;
+}
+
+let range = 'week';
+let month = null;
+for (const b of $('range').querySelectorAll('button')) {
+  b.addEventListener('click', () => { range = b.dataset.range; renderCalendar(); });
+}
+$('month-prev').addEventListener('click', () => { month = shiftMonth(month, -1); loadMonth(); });
+$('month-next').addEventListener('click', () => { month = shiftMonth(month, 1); loadMonth(); });
+
+async function loadMonth() {
+  const res = await fetch(`/api/calendar?month=${month}`);
+  const cuts = res.ok ? await res.json() : [];
+  const grid = monthGrid(month, cuts);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+  $('month-label').textContent = grid.label;
+  $('month').replaceChildren(
+    ...['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => el('p', { className: 'month-head', textContent: d })),
+    ...grid.weeks.flat().map((d) => dropZone(el('div', { className: `mday${d.inMonth ? '' : ' out'}${d.date === today ? ' today' : ''}` },
+      el('p', { className: 'mday-n', textContent: String(d.day) }),
+      ...d.cuts.slice(0, 4).map((c) => {
+        const a = el('a', { className: `mchip ${tabOf(c)}`, href: `#cut/${c.id}`, draggable: c.status === 'approved', title: preview(c.text, 120) },
+          el('span', { className: `dot ${c.platform}` }), el('span', { textContent: `${c.time} ${nameOf(c.platform)}` }));
+        if (c.status === 'approved') a.addEventListener('dragstart', (e) => e.dataTransfer.setData('text/x-cut', c.id));
+        return a;
+      }),
+      ...(d.cuts.length > 4 ? [el('p', { className: 'mmore', textContent: `+${d.cuts.length - 4} more` })] : [])), d.date)));
+}
+
 function renderCalendar() {
-  const { days, unscheduled, elsewhere } = placeOnCalendar(board.weekOf, board.cuts);
+  for (const b of $('range').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.range === range));
+  $('month-nav').hidden = range !== 'month';
+  $('month').hidden = range !== 'month';
+  const noDate = board.cuts.filter((c) => c.status === 'approved' && !c.scheduledAt);
+  $('no-date').replaceChildren(el('p', { className: 'no-date-label', textContent: `No date (${noDate.length})` }),
+    ...(noDate.length ? noDate.map(chip) : [el('span', { className: 'hint', textContent: 'Drop a post here to take it off the calendar.' })]));
+  if (!$('no-date').dataset.zone) { dropZone($('no-date'), null); $('no-date').dataset.zone = '1'; }
+  if (range === 'month') {
+    $('calendar').hidden = true;
+    $('unscheduled').hidden = true;
+    month ??= board.weekOf.slice(0, 7);
+    loadMonth();
+    return;
+  }
+  const { days, unscheduled: rawUnscheduled, elsewhere } = placeOnCalendar(board.weekOf, board.cuts);
+  // Approved posts with no date sit in the No date tray; drafts stay in the strip.
+  const unscheduled = rawUnscheduled.filter((c) => c.status !== 'approved');
   $('unscheduled').hidden = unscheduled.length + elsewhere.length === 0;
   $('unscheduled').replaceChildren(
-    ...(unscheduled.length ? [el('h3', { textContent: `Not scheduled yet (${unscheduled.length})` }),
+    ...(unscheduled.length ? [el('h3', { textContent: `Drafts not ready to schedule (${unscheduled.length})` }),
       el('div', { className: 'strip' }, ...unscheduled.map(chip))] : []),
     ...(elsewhere.length ? [el('h3', { textContent: `On other weeks (${elsewhere.length})` }),
       el('div', { className: 'strip' }, ...elsewhere.map((c) => chip({ ...c, time: c.when })))] : []));
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
   $('calendar').hidden = false;
-  $('calendar').replaceChildren(...days.map((d) => el('div', { className: `day${d.date === today ? ' today' : ''}` },
+  $('calendar').replaceChildren(...days.map((d) => dropZone(el('div', { className: `day${d.date === today ? ' today' : ''}` },
     el('p', { className: 'day-label', textContent: d.label }),
-    ...(d.cuts.length ? d.cuts.map(chip) : [el('p', { className: 'day-empty', textContent: '·' })]))));
+    ...(d.cuts.length ? d.cuts.map(chip) : [el('p', { className: 'day-empty', textContent: '·' })])), d.date)));
 }
 
 let tab = 'draft';

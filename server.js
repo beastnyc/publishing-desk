@@ -10,7 +10,7 @@ import { approveCut, editCut, markPosted, scheduleCut, skipCut } from './cuts.js
 import { addDestination, destinationsOf, editDestination } from './destinations.js';
 import { createPublisher } from './publisher.js';
 import { createPosts } from './posts.js';
-import { nextFreeSlot, postingTimesOf, setPostingTimes, slotsFor } from './posting-times.js';
+import { nextFreeSlot, postingTimesOf, setPostingTimes, slotsFor, timeForDay } from './posting-times.js';
 import { checkMix, mediaStore, readBody } from './media.js';
 import path from 'node:path';
 import { adaptersFromEnv } from './publishers/index.js';
@@ -129,6 +129,25 @@ export function createServer({
     if (pt && req.method === 'GET' && pt[2]) {
       const count = Math.min(Math.max(Number(new URL(req.url, 'http://x').searchParams.get('count')) || 10, 1), 50);
       return send(res, 200, slotsFor(await store.load(), pt[1], now(), count));
+    }
+    const mv = pathname.match(/^\/api\/cuts\/([^/]+)\/move$/);
+    if (mv && req.method === 'POST') {
+      const { day } = await readJson(req);
+      if (day !== null && !isIsoDay(day)) throw new InputError(400, 'day must be YYYY-MM-DD, or null for No date');
+      return send(res, 200, await mutate((data) => {
+        const cut = data.cuts.find((c) => c.id === mv[1]);
+        if (!cut) throw new InputError(404, 'No such cut');
+        if (cut.status !== 'approved') throw new InputError(409, 'Approve this exact text before scheduling it');
+        const at = day === null ? null : timeForDay(data, cut, day).toISOString();
+        return scheduleCut(data, cut.id, { at }, now());
+      }));
+    }
+    if (pathname === '/api/calendar' && req.method === 'GET') {
+      const month = new URL(req.url, 'http://x').searchParams.get('month') ?? '';
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new InputError(400, 'month must be YYYY-MM');
+      const inMonth = (iso) => iso && localDay(new Date(iso)).startsWith(month);
+      const cuts = (await store.load()).cuts.filter((c) => c.status !== 'skipped' && inMonth(c.status === 'posted' ? c.postedAt : c.scheduledAt));
+      return send(res, 200, cuts);
     }
     const qu = pathname.match(/^\/api\/cuts\/([^/]+)\/queue$/);
     if (qu && req.method === 'POST') {
