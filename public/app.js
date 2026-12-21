@@ -66,11 +66,14 @@ $('new-post').addEventListener('click', (event) => {
 // ---- New post window: write once, pick channels, see each preview ----
 const picked = new Set();
 let composerIdea = null;
+let fromMargot = false;
 function openComposer(idea = null) {
   picked.clear();
   composerIdea = idea;
   if (idea?.destination) picked.add(idea.destination);
   $('composer-text').value = idea ? idea.text : '';
+  fromMargot = false;
+  $('margot-suggestion').hidden = true;
   $('composer-week').textContent = 'Goes into the week of ' + new Date(`${board.weekOf}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
   renderComposer();
   $('composer').showModal();
@@ -106,12 +109,35 @@ function renderComposerPreviews() {
     : [el('p', { className: 'hint', textContent: 'Pick one or more channels above.' })]));
 }
 $('composer-text').addEventListener('input', renderComposerPreviews);
+
+// Ask Margot: her text is a suggestion shown under the box; "Use this" puts it in, labelled.
+for (const b of document.querySelectorAll('#ask-margot [data-task]')) {
+  b.addEventListener('click', async () => {
+    const box = $('margot-suggestion');
+    const channel = [...picked].sort((x, y) => (LIMIT_ORDER[x] ?? 9) - (LIMIT_ORDER[y] ?? 9))[0] ?? null;
+    box.hidden = false;
+    box.replaceChildren(el('p', { className: 'hint', textContent: 'Asking Margot…' }));
+    const res = await fetch('/api/margot/suggest', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ task: b.dataset.task, text: $('composer-text').value, channel, ...(composerIdea?.id ? { ideaId: composerIdea.id } : {}) }) });
+    const json = await res.json();
+    if (!res.ok) { box.replaceChildren(el('p', { className: 'warn', textContent: json.error })); return; }
+    const use = el('button', { type: 'button', className: 'primary', textContent: 'Use this' });
+    use.addEventListener('click', () => { $('composer-text').value = json.text; fromMargot = true; box.hidden = true; renderComposerPreviews(); });
+    const no = el('button', { type: 'button', textContent: 'No thanks' });
+    no.addEventListener('click', () => { box.hidden = true; });
+    box.replaceChildren(el('p', { className: 'by-margot', textContent: 'Margot suggests' }),
+      el('p', { className: 'pv-text', textContent: json.text }),
+      el('div', { className: 'actions' }, ...(b.dataset.task === 'hooks' ? [no] : [use, no])));
+  });
+}
+// The tightest limit among the picked channels is the one Margot should fit.
+const LIMIT_ORDER = { bluesky: 0, threads: 1, instagram: 2, tiktok: 3 };
 for (const b of document.querySelectorAll('#composer [data-action]')) {
   b.addEventListener('click', async () => {
     showError('');
     const res = await fetch('/api/posts', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ weekOf: board.weekOf, text: $('composer-text').value, channels: [...picked], action: b.dataset.action, ...(composerIdea?.id ? { ideaId: composerIdea.id } : {}) }),
+      body: JSON.stringify({ weekOf: board.weekOf, text: $('composer-text').value, channels: [...picked], action: b.dataset.action, ...(composerIdea?.id ? { ideaId: composerIdea.id } : {}), ...(fromMargot ? { draftedBy: 'margot' } : {}) }),
     });
     const json = await res.json();
     if (!res.ok) { $('composer-counts').textContent = json.error; $('composer-counts').classList.add('err'); return; }

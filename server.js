@@ -11,6 +11,7 @@ import { addDestination, destinationsOf, editDestination } from './destinations.
 import { createPublisher } from './publisher.js';
 import { createPosts } from './posts.js';
 import { addFeed, fetchFeed, findFeed, listFeeds, removeFeed } from './feeds.js';
+import { askMargot, margotFromEnv } from './margot.js';
 import { addTemplate, deleteTemplate, listTemplates } from './templates.js';
 import { nextFreeSlot, postingTimesOf, setPostingTimes, slotsFor, timeForDay } from './posting-times.js';
 import { checkMix, mediaStore, readBody } from './media.js';
@@ -46,6 +47,7 @@ export function createServer({
   writingHomeUrl = process.env.WRITING_HOME_URL ?? 'http://127.0.0.1:5193',
   adapters = adaptersFromEnv(process.env, { dataDir: path.dirname(store.file) }),
   feedFetch = undefined,
+  margot = margotFromEnv(process.env),
   feedLookup = undefined,
 } = {}) {
   const wh = writingHomeClient(writingHomeUrl);
@@ -122,6 +124,13 @@ export function createServer({
     if (d && req.method === 'PATCH') {
       const body = await readJson(req);
       return send(res, 200, await mutate((data) => editDestination(data, d[1], body)));
+    }
+    if (pathname === '/api/margot/suggest' && req.method === 'POST') {
+      const body = await readJson(req);
+      const data = await store.load();
+      const idea = body.ideaId ? (data.ideas ?? []).find((i) => i.id === body.ideaId) ?? null : null;
+      if (body.ideaId && !idea) throw new InputError(404, 'No such idea');
+      return send(res, 200, await askMargot(margot, { task: body.task, text: body.text, channel: body.channel ?? null, idea }));
     }
     if (pathname === '/api/feeds' && req.method === 'GET') {
       return send(res, 200, listFeeds(await store.load()));
