@@ -9,6 +9,7 @@ import { checkFor, saveCheck, saveMonthly } from './check.js';
 import { approveCut, editCut, markPosted, scheduleCut, skipCut } from './cuts.js';
 import { addDestination, destinationsOf, editDestination } from './destinations.js';
 import { createPublisher } from './publisher.js';
+import { nextFreeSlot, postingTimesOf, setPostingTimes, slotsFor } from './posting-times.js';
 import { checkMix, mediaStore, readBody } from './media.js';
 import path from 'node:path';
 import { adaptersFromEnv } from './publishers/index.js';
@@ -111,6 +112,27 @@ export function createServer({
     if (d && req.method === 'PATCH') {
       const body = await readJson(req);
       return send(res, 200, await mutate((data) => editDestination(data, d[1], body)));
+    }
+    if (pathname === '/api/posting-times' && req.method === 'GET') {
+      return send(res, 200, postingTimesOf(await store.load()));
+    }
+    const pt = pathname.match(/^\/api\/posting-times\/([^/]+)(\/next)?$/);
+    if (pt && req.method === 'PUT' && !pt[2]) {
+      const body = await readJson(req);
+      return send(res, 200, await mutate((data) => setPostingTimes(data, pt[1], body)));
+    }
+    if (pt && req.method === 'GET' && pt[2]) {
+      const count = Math.min(Math.max(Number(new URL(req.url, 'http://x').searchParams.get('count')) || 10, 1), 50);
+      return send(res, 200, slotsFor(await store.load(), pt[1], now(), count));
+    }
+    const qu = pathname.match(/^\/api\/cuts\/([^/]+)\/queue$/);
+    if (qu && req.method === 'POST') {
+      return send(res, 200, await mutate((data) => {
+        const cut = data.cuts.find((c) => c.id === qu[1]);
+        if (!cut) throw new InputError(404, 'No such cut');
+        if (cut.status !== 'approved') throw new InputError(409, 'Approve this exact text before scheduling it');
+        return scheduleCut(data, cut.id, { at: nextFreeSlot(data, cut.platform, now()) }, now());
+      }));
     }
     const wc = pathname.match(/^\/api\/weeks\/(\d{4}-\d{2}-\d{2})\/cuts$/);
     if (wc && req.method === 'POST') {
