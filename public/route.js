@@ -147,3 +147,12 @@ export function publishList(slotsByChannel, cuts, now = new Date()) {
   }
   return days.map(({ label, items: list }) => ({ label, items: list }));
 }
+
+// The New post window: character count against each picked channel's limit.
+export function composerChecks(text, channels) {
+  const count = [...String(text ?? '')].length;
+  return channels.map((channel) => {
+    const limit = PREVIEW_LIMITS[channel] ?? null;
+    return { channel, count, limit, over: limit !== null && count > limit };
+  });
+}

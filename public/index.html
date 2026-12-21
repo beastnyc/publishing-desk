@@ -135,6 +135,28 @@
       </form>
     </section>
   </main>
+  <dialog id="composer" aria-labelledby="composer-title">
+    <form method="dialog" class="composer">
+      <header class="composer-head">
+        <h2 id="composer-title">New post</h2>
+        <button type="submit" value="close" formnovalidate class="icon-btn" aria-label="Close">×</button>
+      </header>
+      <div id="composer-channels" class="filter" role="group" aria-label="Post to"></div>
+      <div class="composer-body">
+        <div class="composer-write">
+          <textarea id="composer-text" rows="9" placeholder="What do you want to share?" aria-label="Post text"></textarea>
+          <p id="composer-counts" class="hint"></p>
+        </div>
+        <div id="composer-previews" class="composer-previews" aria-label="Previews"></div>
+      </div>
+      <footer class="composer-foot">
+        <span id="composer-week" class="hint"></span>
+        <button type="button" data-action="draft">Save drafts</button>
+        <button type="button" data-action="approve">Approve</button>
+        <button type="button" data-action="queue" class="primary">Add to queue</button>
+      </footer>
+    </form>
+  </dialog>
   </div>
   <script src="/app.js" type="module"></script>
 </body>
