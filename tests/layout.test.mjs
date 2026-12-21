@@ -13,6 +13,8 @@ test('sidebar with one link per screen, like Mochi', () => {
     assert.match(html, new RegExp(`<section id="view-${view}"[^>]*data-view="${view}"`), `missing ${view} screen`);
   }
   assert.match(html, /<section id="view-cut"[^>]*data-view="cut"/);
+  assert.match(html, /<nav id="channel-list"/, 'channels of this week listed in the sidebar, like Buffer');
+  assert.match(html, /<a id="new-post"/, 'a New post button in the sidebar');
 });
 
 test('nothing is hidden in folds any more', () => {

@@ -33,15 +33,33 @@ function show() {
   const view = route.view;
   for (const section of document.querySelectorAll('main > section[data-view]')) section.hidden = section.dataset.view !== view;
   for (const link of document.querySelectorAll('#sidebar a[data-view]')) {
-    const on = link.dataset.view === view || (view === 'cut' && link.dataset.view === 'week');
+    const on = link.dataset.view === view;
     link.classList.toggle('on', on);
     if (on) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
   if (!board) return;
+  renderChannels();
   if (view === 'cut') renderCutDetail();
   if (view === 'check') loadCheck();
   window.scrollTo(0, 0);
 }
+
+const DOT = { draft: 'var(--line)', approved: 'var(--margot-strong)', posted: 'var(--mochi-strong)', skipped: 'transparent' };
+function renderChannels() {
+  $('channel-list').replaceChildren(...board.cuts.map((c) => {
+    const a = el('a', { href: `#cut/${c.id}`, className: route.view === 'cut' && route.cutId === c.id ? 'on' : '' },
+      el('span', { className: 'dot', style: `background:${DOT[c.status] ?? 'var(--line)'}` }),
+      el('span', { textContent: nameOf(c.platform) }),
+      el('span', { className: 'n', textContent: STATUS[c.status] ?? c.status }));
+    a.dataset.status = c.status;
+    return a;
+  }));
+}
+
+$('new-post').addEventListener('click', () => {
+  // A new post is a channel added to this week; with no week yet, plan the week first.
+  setTimeout(() => (board?.week ? $('add-site').destination : $('new-week').anchorTitle)?.focus(), 0);
+});
 
 function renderCutDetail() {
   const cut = board.cuts.find((c) => c.id === route.cutId);
@@ -74,6 +92,7 @@ function render() {
   renderSites();
   renderWeekIdeas();
   renderAnchorPick();
+  renderChannels();
   renderFreshIdeas();
   $('check-empty').hidden = Boolean(board.week);
   $('check-form').hidden = !board.week;
@@ -208,7 +227,9 @@ $('prev').addEventListener('click', () => { location.hash = weekHref(board.prev)
 $('next').addEventListener('click', () => { location.hash = weekHref(board.next); });
 window.addEventListener('hashchange', () => {
   const next = parseRoute(location.hash);
-  if (next.week && next.week !== weekRef) { weekRef = next.week; show(); load(); } else show();
+  // #week alone means the current week; #week/<monday> a given one. Other screens keep the week.
+  const want = next.view === 'week' ? (next.week || 'current') : weekRef;
+  if (want !== weekRef) { weekRef = want; show(); load(); } else show();
 });
 
 $('new-week').addEventListener('submit', async (event) => {
