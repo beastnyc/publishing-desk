@@ -1,4 +1,4 @@
-import { parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar, substackEditorUrl, publishList, expandDays, DAY_CHOICES, DAY_SHORT, composerChecks, monthGrid, shiftMonth, ideaColumns } from './route.js';
+import { parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar, substackEditorUrl, publishList, expandDays, DAY_CHOICES, DAY_SHORT, composerChecks, monthGrid, shiftMonth, ideaColumns, blanksIn } from './route.js';
 
 const $ = (id) => document.getElementById(id);
 const nameOf = (id) => board?.destinations?.find((d) => d.id === id)?.name ?? id;
@@ -91,11 +91,14 @@ function renderComposerPreviews() {
   const checks = composerChecks(text, [...picked]);
   // Too long for a channel: it can still be saved as a draft, but not approved or queued.
   const over = checks.filter((c) => c.over);
+  // A template's [blanks] still in the text: save as a draft, but don't approve it yet.
+  const blanks = blanksIn(text);
   for (const b of document.querySelectorAll('#composer [data-action="approve"], #composer [data-action="queue"]')) {
-    b.disabled = over.length > 0;
-    b.title = over.length ? `Too long for ${over.map((c) => nameOf(c.channel)).join(', ')}` : '';
+    b.disabled = over.length > 0 || blanks.length > 0;
+    b.title = over.length ? `Too long for ${over.map((c) => nameOf(c.channel)).join(', ')}` : blanks.length ? `Fill in: ${blanks.join(', ')}` : '';
   }
-  $('composer-counts').textContent = checks.filter((c) => c.limit).map((c) => `${nameOf(c.channel)} ${c.count}/${c.limit}`).join(' · ');
+  $('composer-counts').textContent = [blanks.length ? `Fill in the [blanks] before approving: ${blanks.join(', ')}` : '',
+    checks.filter((c) => c.limit).map((c) => `${nameOf(c.channel)} ${c.count}/${c.limit}`).join(' · ')].filter(Boolean).join(' — ');
   $('composer-previews').replaceChildren(...(checks.length ? checks.map((c) => el('div', { className: `cprev${c.over ? ' over' : ''}` },
     el('p', { className: 'cprev-head' }, el('span', { className: `dot ${c.channel}` }), nameOf(c.channel),
       ...(c.over ? [el('span', { className: 'warn', textContent: `${c.count - c.limit} over` })] : [])),
@@ -108,14 +111,14 @@ for (const b of document.querySelectorAll('#composer [data-action]')) {
     showError('');
     const res = await fetch('/api/posts', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ weekOf: board.weekOf, text: $('composer-text').value, channels: [...picked], action: b.dataset.action, ...(composerIdea ? { ideaId: composerIdea.id } : {}) }),
+      body: JSON.stringify({ weekOf: board.weekOf, text: $('composer-text').value, channels: [...picked], action: b.dataset.action, ...(composerIdea?.id ? { ideaId: composerIdea.id } : {}) }),
     });
     const json = await res.json();
     if (!res.ok) { $('composer-counts').textContent = json.error; $('composer-counts').classList.add('err'); return; }
     $('composer-counts').classList.remove('err');
     board.cuts.push(...json);
     $('composer').close();
-    if (composerIdea) loadIdeas();
+    if (composerIdea?.id) loadIdeas();
     render();
     if (mode === 'list') loadPublishList();
   });
@@ -755,6 +758,55 @@ function renderIdeaBoard() {
     return column;
   }));
 }
+
+// ---- Create tabs: Ideas | Templates ----
+let createTab = 'ideas';
+for (const b of document.querySelectorAll('#create-tabs [data-create]')) {
+  b.addEventListener('click', () => {
+    createTab = b.dataset.create;
+    for (const x of document.querySelectorAll('#create-tabs [data-create]')) x.setAttribute('aria-selected', String(x === b));
+    $('create-ideas').hidden = createTab !== 'ideas';
+    $('create-templates').hidden = createTab !== 'templates';
+    if (createTab === 'templates') loadTemplates();
+  });
+}
+
+async function loadTemplates() {
+  const res = await fetch('/api/templates');
+  if (!res.ok) return;
+  const list = await res.json();
+  $('template-grid').replaceChildren(...list.map((t) => {
+    const use = el('button', { type: 'button', className: 'primary', textContent: 'Use template' });
+    use.addEventListener('click', () => (board?.week ? openComposer({ text: t.body }) : showError('Plan this week first (Publish), then use a template.')));
+    const buttons = [use];
+    if (!t.builtin) {
+      const del = el('button', { type: 'button', textContent: 'Delete' });
+      del.addEventListener('click', async () => {
+        const r = await fetch(`/api/templates/${encodeURIComponent(t.id)}`, { method: 'DELETE' });
+        if (!r.ok) return showError((await r.json()).error);
+        loadTemplates();
+      });
+      buttons.push(del);
+    }
+    return el('article', { className: `template${t.builtin ? '' : ' mine'}` },
+      el('p', { className: 'kind', textContent: t.category }),
+      el('h3', { textContent: t.name }),
+      el('p', { className: 'template-body', textContent: t.body }),
+      el('div', { className: 'actions' }, ...buttons));
+  }));
+}
+
+$('new-template').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  showError('');
+  const f = event.target;
+  const res = await fetch('/api/templates', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: f.tplName.value, category: f.tplCategory.value || 'Mine', body: f.tplBody.value }) });
+  const json = await res.json();
+  if (!res.ok) return showError(json.error);
+  f.reset();
+  loadTemplates();
+});
 
 $('new-idea').addEventListener('submit', async (event) => {
   event.preventDefault();

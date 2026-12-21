@@ -434,3 +434,15 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .board-list .idea-text { font-weight: 500; }
 .board-empty { padding: 10px 4px; }
 .board-col.used .idea { opacity: .7; cursor: default; }
+
+/* ---- Templates (redesign slice 6) ---- */
+#create-tabs { margin: 0 0 14px; }
+.template-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 10px; }
+.template { display: grid; gap: 6px; align-content: start; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.template.mine { border-left: 2px solid var(--pink); }
+.template .kind { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.template h3 { margin: 0; font-size: 15px; color: var(--ink); text-transform: none; letter-spacing: 0; }
+.template-body { white-space: pre-wrap; font-size: 13px; color: #b4b4bc; line-height: 1.5; padding: 10px; border-radius: 8px; background: #1a1a1d; }
+.template .actions button { flex: 0 1 auto; padding: 5px 10px; font-size: 12px; }
+.new-template h3 { margin: 0; }
+.new-template { padding: 14px; margin-top: 18px; max-width: 40rem; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
