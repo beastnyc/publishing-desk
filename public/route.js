@@ -149,10 +149,10 @@ export function publishList(slotsByChannel, cuts, now = new Date()) {
 }
 
 // The New post window: character count against each picked channel's limit.
-export function composerChecks(text, channels) {
+export function composerChecks(text, channels, kindOf = (id) => id) {
   const count = [...String(text ?? '')].length;
   return channels.map((channel) => {
-    const limit = PREVIEW_LIMITS[channel] ?? null;
+    const limit = PREVIEW_LIMITS[kindOf(channel)] ?? null;
     return { channel, count, limit, over: limit !== null && count > limit };
   });
 }
@@ -198,4 +198,39 @@ export function blanksIn(body) {
   const out = [];
   for (const m of String(body).matchAll(/\[([^\]\n]{1,40})\]/g)) if (!out.includes(m[1])) out.push(m[1]);
   return out;
+}
+
+// ---- Brands: channels grouped under the brand they belong to ----
+export const channelLabel = (d) => (d.handle ? `${d.name} · ${d.handle}` : d.name);
+
+// Your own channels (no brand set) sit under your personal brand. Sites with no brand only
+// show when they have posts; a channel whose brand PR Desk no longer lists is never hidden.
+export function brandGroups(destinations, brands, cuts) {
+  const live = destinations.filter((d) => d.active);
+  const scheduled = (id) => cuts.filter((c) => c.platform === id && c.status === 'approved' && c.scheduledAt).length;
+  const row = (d) => ({ id: d.id, platform: d.platform, label: d.handle ?? d.name, scheduled: scheduled(d.id) });
+  const known = new Set(brands.map((b) => b.id));
+  const personal = brands.find((b) => b.kind === 'personal') ?? null;
+  const own = live.filter((d) => d.brandId === null && d.platform !== 'site');
+  const group = (id, name, channels) => ({
+    id, name, initial: id ? name.trim().charAt(0).toUpperCase() : '·',
+    channels: channels.map(row), scheduled: channels.reduce((n, d) => n + scheduled(d.id), 0),
+  });
+  const groups = [];
+  if (!personal && own.length) groups.push(group('', 'Your channels', own));
+  for (const b of [...brands].sort((x, y) => (x === personal ? -1 : y === personal ? 1 : 0))) {
+    groups.push(group(b.id, b.name, [...(b === personal ? own : []), ...live.filter((d) => d.brandId === b.id)]));
+  }
+  const other = live.filter((d) => (d.brandId !== null && !known.has(d.brandId))
+    || (d.brandId === null && d.platform === 'site' && cuts.some((c) => c.platform === d.id)));
+  if (other.length) groups.push(group(null, other.every((d) => d.platform === 'site') ? 'Other sites' : 'Other channels', other));
+  return groups;
+}
+
+// focus is '' (everything), 'brand:<id>' or 'channel:<id>'. Returns the channel ids to show, or null for all.
+export function focusSet(groups, focus) {
+  const [kind, id] = String(focus ?? '').split(/:(.*)/s);
+  if (kind === 'channel' && groups.some((g) => g.channels.some((c) => c.id === id))) return new Set([id]);
+  const g = kind === 'brand' ? groups.find((x) => String(x.id) === id) : null;
+  return g ? new Set(g.channels.map((c) => c.id)) : null;
 }

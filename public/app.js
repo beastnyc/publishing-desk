@@ -1,9 +1,37 @@
-import { parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar, substackEditorUrl, publishList, expandDays, DAY_CHOICES, DAY_SHORT, composerChecks, monthGrid, shiftMonth, ideaColumns, blanksIn } from './route.js';
+import { brandGroups, focusSet, channelLabel, parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar, substackEditorUrl, publishList, expandDays, DAY_CHOICES, DAY_SHORT, composerChecks, monthGrid, shiftMonth, ideaColumns, blanksIn } from './route.js';
 
 const $ = (id) => document.getElementById(id);
-const nameOf = (id) => board?.destinations?.find((d) => d.id === id)?.name ?? id;
+const destOf = (id) => board?.destinations?.find((d) => d.id === id);
+const nameOf = (id) => { const d = destOf(id); return d ? channelLabel(d) : id; };
+const kindOf = (id) => destOf(id)?.platform ?? id;
+// 'site' is already a card class, so site dots use 'web'.
+const dotOf = (id) => (kindOf(id) === 'site' ? 'web' : kindOf(id));
 const STATUS = { draft: 'Draft', approved: 'Approved', posted: 'Posted', skipped: 'Skipped' };
 let board = null;
+// Brands come from PR Desk; focus narrows every screen to one brand or one channel.
+let brands = [];
+let focus = localStorage.getItem('pd-focus') ?? '';
+const groups = () => brandGroups(board?.destinations ?? [], brands, board?.allCuts ?? []);
+const inFocus = () => focusSet(groups(), focus);
+function setBoard(next) {
+  board = next;
+  board.allCuts = next.cuts;
+  const only = inFocus();
+  board.cuts = only ? next.cuts.filter((c) => only.has(c.platform)) : next.cuts;
+}
+function setFocus(next) {
+  focus = focus === next ? '' : next;
+  localStorage.setItem('pd-focus', focus);
+  setBoard({ ...board, cuts: board.allCuts });
+  if (route.view !== 'week' && route.view !== 'check') location.hash = weekHref(board.weekOf);
+  render();
+  if (range === 'month') loadMonth();
+}
+async function loadBrands() {
+  const res = await fetch('/api/brands').catch(() => null);
+  if (res?.ok) brands = (await res.json()).brands;
+  if (board) { setBoard({ ...board, cuts: board.allCuts }); render(); }
+}
 let route = parseRoute(location.hash);
 let weekRef = route.week || 'current';
 
@@ -23,7 +51,7 @@ async function load(week = weekRef) {
   const res = await fetch(`/api/weeks/${encodeURIComponent(week)}`);
   const body = await res.json();
   if (!res.ok) return showError(body.error);
-  board = body;
+  setBoard(body);
   render();
 }
 
@@ -46,13 +74,23 @@ function show() {
 }
 
 function renderChannels() {
-  $('channel-list').replaceChildren(...board.cuts.map((c) => {
-    const a = el('a', { href: `#cut/${c.id}`, className: route.view === 'cut' && route.cutId === c.id ? 'on' : '' },
-      el('span', { className: `dot ${c.platform}` }),
-      el('span', { textContent: nameOf(c.platform) }),
-      el('span', { className: 'n', textContent: tabOf(c) === 'scheduled' ? 'Scheduled' : (STATUS[c.status] ?? c.status) }));
-    a.dataset.status = c.status;
-    return a;
+  $('channel-list').replaceChildren(...groups().map((g) => {
+    const key = `brand:${g.id}`;
+    const head = el('button', { type: 'button', className: `bhead${focus === key ? ' on' : ''}` },
+      el('span', { className: 'av', textContent: g.initial }), el('span', { className: 'bname', textContent: g.name }),
+      el('span', { className: 'n', textContent: g.scheduled ? String(g.scheduled) : '' }));
+    head.setAttribute('aria-pressed', String(focus === key));
+    head.title = focus === key ? 'Show all brands' : `Show only ${g.name}`;
+    head.addEventListener('click', () => setFocus(key));
+    const rows = g.channels.map((c) => {
+      const b = el('button', { type: 'button', className: `ch${focus === `channel:${c.id}` ? ' on' : ''}` },
+        el('span', { className: `dot ${dotOf(c.id)}` }), el('span', { className: 'cname', textContent: c.label }),
+        el('span', { className: 'n', textContent: c.scheduled ? String(c.scheduled) : '' }));
+      b.setAttribute('aria-pressed', String(focus === `channel:${c.id}`));
+      b.addEventListener('click', () => setFocus(`channel:${c.id}`));
+      return b;
+    });
+    return el('div', { className: 'bgrp' }, head, ...rows);
   }));
 }
 
@@ -80,9 +118,10 @@ function openComposer(idea = null) {
   $('composer-text').focus();
 }
 function renderComposer() {
-  const channels = board.destinations.filter((d) => d.active);
+  const only = inFocus();
+  const channels = board.destinations.filter((d) => d.active && (!only || only.has(d.id) || picked.has(d.id)));
   $('composer-channels').replaceChildren(...channels.map((d) => {
-    const b = el('button', { type: 'button' }, el('span', { className: `dot ${d.id}` }), d.name);
+    const b = el('button', { type: 'button' }, el('span', { className: `dot ${dotOf(d.id)}` }), channelLabel(d));
     b.setAttribute('aria-pressed', String(picked.has(d.id)));
     b.addEventListener('click', () => { if (picked.has(d.id)) picked.delete(d.id); else picked.add(d.id); renderComposer(); });
     return b;
@@ -91,7 +130,7 @@ function renderComposer() {
 }
 function renderComposerPreviews() {
   const text = $('composer-text').value;
-  const checks = composerChecks(text, [...picked]);
+  const checks = composerChecks(text, [...picked], kindOf);
   // Too long for a channel: it can still be saved as a draft, but not approved or queued.
   const over = checks.filter((c) => c.over);
   // A template's [blanks] still in the text: save as a draft, but don't approve it yet.
@@ -103,7 +142,7 @@ function renderComposerPreviews() {
   $('composer-counts').textContent = [blanks.length ? `Fill in the [blanks] before approving: ${blanks.join(', ')}` : '',
     checks.filter((c) => c.limit).map((c) => `${nameOf(c.channel)} ${c.count}/${c.limit}`).join(' · ')].filter(Boolean).join(' — ');
   $('composer-previews').replaceChildren(...(checks.length ? checks.map((c) => el('div', { className: `cprev${c.over ? ' over' : ''}` },
-    el('p', { className: 'cprev-head' }, el('span', { className: `dot ${c.channel}` }), nameOf(c.channel),
+    el('p', { className: 'cprev-head' }, el('span', { className: `dot ${dotOf(c.channel)}` }), nameOf(c.channel),
       ...(c.over ? [el('span', { className: 'warn', textContent: `${c.count - c.limit} over` })] : [])),
     el('p', { className: text.trim() ? 'pv-text' : 'pv-text empty', textContent: text.trim() ? text : 'Your text shows here.' })))
     : [el('p', { className: 'hint', textContent: 'Pick one or more channels above.' })]));
@@ -192,7 +231,8 @@ function render() {
 
 let check = null;
 async function loadInsights() {
-  const res = await fetch('/api/insights');
+  const only = inFocus();
+  const res = await fetch('/api/insights' + (only ? `?channels=${encodeURIComponent([...only].join(','))}` : ''));
   if (!res.ok) return;
   const { totals: t, weeks, channels } = await res.json();
   const stat = (n, label, warn = false) => el('div', { className: `stat${warn && n ? ' warn-stat' : ''}` }, el('strong', { textContent: String(n) }), el('span', { textContent: label }));
@@ -208,7 +248,7 @@ async function loadInsights() {
       el('td', { textContent: w.anchorShipped ? 'Shipped' : '·' }), el('td', { textContent: w.best ? nameOf(w.best) : '·' }))));
   const max = Math.max(1, ...channels.map((c) => c.published));
   $('insight-channels').replaceChildren(...(channels.length ? channels.map((c) => el('div', { className: 'bar-row' },
-    el('span', { className: 'bar-name' }, el('span', { className: `dot ${c.channel}` }), nameOf(c.channel)),
+    el('span', { className: 'bar-name' }, el('span', { className: `dot ${dotOf(c.channel)}` }), nameOf(c.channel)),
     el('span', { className: 'bar-track' }, el('i', { className: c.channel, style: `width:${(c.published / max) * 100}%` })),
     el('span', { className: 'bar-n', textContent: String(c.published) })))
     : [el('p', { className: 'hint', textContent: 'Nothing published yet.' })]));
@@ -296,7 +336,8 @@ async function loadPostingTimes() {
 
 async function loadPublishList() {
   await loadPostingTimes();
-  const channels = Object.keys(postingTimes);
+  const only = inFocus();
+  const channels = Object.keys(postingTimes).filter((ch) => !only || only.has(ch));
   const slots = Object.fromEntries(await Promise.all(channels.map(async (ch) => {
     const res = await fetch(`/api/posting-times/${encodeURIComponent(ch)}/next?count=10`);
     return [ch, res.ok ? await res.json() : []];
@@ -305,7 +346,7 @@ async function loadPublishList() {
   const cuts = listChannel === 'all' ? board.cuts : board.cuts.filter((c) => c.platform === listChannel);
   const filters = ['all', ...new Set([...channels, ...board.cuts.map((c) => c.platform)])];
   $('list-filter').replaceChildren(...filters.map((ch) => {
-    const b = el('button', { type: 'button' }, ...(ch === 'all' ? [] : [el('span', { className: `dot ${ch}` })]), ch === 'all' ? 'All channels' : nameOf(ch));
+    const b = el('button', { type: 'button' }, ...(ch === 'all' ? [] : [el('span', { className: `dot ${dotOf(ch)}` })]), ch === 'all' ? 'All channels' : nameOf(ch));
     b.setAttribute('aria-pressed', String(ch === listChannel));
     b.addEventListener('click', () => { listChannel = ch; loadPublishList(); });
     return b;
@@ -322,12 +363,12 @@ async function loadPublishList() {
     ...d.items.map((it) => (it.cut
       ? el('a', { className: 'slot filled', href: `#cut/${it.cut.id}` },
         el('span', { className: 'slot-time', textContent: it.time }),
-        el('span', { className: `dot ${it.channel}` }),
+        el('span', { className: `dot ${dotOf(it.channel)}` }),
         el('span', { className: 'slot-text', textContent: preview(it.cut.text, 120) || nameOf(it.channel) }),
         el('span', { className: 'slot-who', textContent: nameOf(it.channel) }))
       : el('div', { className: 'slot open' },
         el('span', { className: 'slot-time', textContent: it.time }),
-        el('span', { className: `dot ${it.channel}` }),
+        el('span', { className: `dot ${dotOf(it.channel)}` }),
         el('span', { className: 'slot-text', textContent: `Open slot for ${nameOf(it.channel)}` })))))));
 }
 
@@ -364,7 +405,7 @@ function renderPostingTimes() {
       save(next);
     });
     return el('div', { className: 'times-row' },
-      el('p', { className: 'times-name' }, el('span', { className: `dot ${d.id}` }), d.name),
+      el('p', { className: 'times-name' }, el('span', { className: `dot ${dotOf(d.id)}` }), channelLabel(d)),
       el('div', { className: 'time-chips' }, ...(chips.length ? chips : [el('span', { className: 'hint', textContent: 'No times yet' })])),
       el('div', { className: 'times-add' }, days, time, add));
   }));
@@ -421,7 +462,8 @@ $('month-next').addEventListener('click', () => { month = shiftMonth(month, 1); 
 
 async function loadMonth() {
   const res = await fetch(`/api/calendar?month=${month}`);
-  const cuts = res.ok ? await res.json() : [];
+  const only = inFocus();
+  const cuts = (res.ok ? await res.json() : []).filter((c) => !only || only.has(c.platform));
   const grid = monthGrid(month, cuts);
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
   $('month-label').textContent = grid.label;
@@ -431,7 +473,7 @@ async function loadMonth() {
       el('p', { className: 'mday-n', textContent: String(d.day) }),
       ...d.cuts.slice(0, 4).map((c) => {
         const a = el('a', { className: `mchip ${tabOf(c)}`, href: `#cut/${c.id}`, draggable: c.status === 'approved', title: preview(c.text, 120) },
-          el('span', { className: `dot ${c.platform}` }), el('span', { textContent: `${c.time} ${nameOf(c.platform)}` }));
+          el('span', { className: `dot ${dotOf(c.platform)}` }), el('span', { textContent: `${c.time} ${nameOf(c.platform)}` }));
         if (c.status === 'approved') a.addEventListener('dragstart', (e) => e.dataTransfer.setData('text/x-cut', c.id));
         return a;
       }),
@@ -487,8 +529,8 @@ function renderQueue() {
 let tabPicked = false;
 
 function cutTile(cut) {
-  const kind = previewKind(cut.platform);
-  const limit = PREVIEW_LIMITS[cut.platform];
+  const kind = previewKind(kindOf(cut.platform));
+  const limit = PREVIEW_LIMITS[kindOf(cut.platform)];
   const over = limit && [...cut.text].length > limit;
   const name = nameOf(cut.platform);
   const body = cut.text.trim()
@@ -693,7 +735,7 @@ $('new-week').addEventListener('submit', async (event) => {
   });
   const body = await res.json();
   if (!res.ok) return showError(body.error);
-  board = body;
+  setBoard(body);
   render();
 });
 
@@ -1007,7 +1049,7 @@ $('anchor-pick').addEventListener('submit', async (event) => {
   });
   const json = await res.json();
   if (!res.ok) return showError(json.error);
-  board = json;
+  setBoard(json);
   render();
 });
 
@@ -1025,3 +1067,4 @@ function pullButton(cut) {
 }
 
 loadDrafts({ quiet: true }).then(() => { if (board) render(); });
+loadBrands();

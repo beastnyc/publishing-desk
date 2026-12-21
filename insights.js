@@ -1,7 +1,7 @@
 // Insights from the Desk's own records: what got published, what's waiting, how weeks went.
 // No platform stats (likes, reach): those need accounts, which are out of scope for now.
-export function insightsFor(data, now = new Date()) {
-  const cuts = data.cuts ?? [];
+export function insightsFor(data, now = new Date(), only = null) {
+  const cuts = (data.cuts ?? []).filter((c) => !only || only.has(c.platform));
   const best = new Set((data.checks ?? []).map((c) => c.bestCutId).filter(Boolean));
   const posted = cuts.filter((c) => c.status === 'posted');
   const live = cuts.filter((c) => c.status !== 'skipped');
