@@ -200,6 +200,13 @@
         <div class="composer-write">
           <textarea id="composer-text" rows="9" placeholder="What do you want to share?" aria-label="Post text"></textarea>
           <p id="composer-counts" class="hint"></p>
+          <div id="ask-margot" class="ask-margot" role="group" aria-label="Ask Margot">
+            <span class="dot margot"></span><span class="ask-label">Ask Margot</span>
+            <button type="button" data-task="draft">Draft it</button>
+            <button type="button" data-task="shorten">Make it fit</button>
+            <button type="button" data-task="hooks">3 openings</button>
+          </div>
+          <div id="margot-suggestion" class="margot-suggestion" hidden></div>
         </div>
         <div id="composer-previews" class="composer-previews" aria-label="Previews"></div>
       </div>

@@ -462,3 +462,11 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .feed-foot { display: flex; align-items: center; justify-content: space-between; }
 .feed-foot button { padding: 4px 10px; font-size: 12px; }
 @media (max-width: 760px) { .feeds { grid-template-columns: 1fr; } }
+
+/* ---- Ask Margot (redesign slice 8) ---- */
+.ask-margot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.ask-label { font-size: 12px; font-weight: 600; color: #ddd6ff; margin-right: 2px; }
+.ask-margot button { padding: 4px 10px; font-size: 12px; border-color: #3a3355; color: #ddd6ff; }
+.ask-margot button:hover { background: var(--accent-bg); }
+.margot-suggestion { margin-top: 8px; padding: 12px; border-radius: 10px; background: var(--accent-bg); display: grid; gap: 6px; }
+.margot-suggestion .actions button { flex: 0 1 auto; padding: 5px 10px; font-size: 12px; }
