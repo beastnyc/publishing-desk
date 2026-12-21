@@ -302,3 +302,4 @@ a.pv.skipped { opacity: .6; }
 .pv-media.has-video { position: relative; overflow: hidden; padding: 0; }
 .pv-media.has-video video, .pv-media.has-img video { width: 100%; height: 100%; object-fit: cover; }
 .pv-thumbs video { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; }
+.note-ok { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: var(--margot); color: var(--ink); font-size: 14px; }

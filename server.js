@@ -40,7 +40,7 @@ export function createServer({
   now = () => new Date(),
   ideasKey = process.env.PUBLISHING_DESK_IDEAS_KEY ?? '',
   writingHomeUrl = process.env.WRITING_HOME_URL ?? 'http://127.0.0.1:5193',
-  adapters = adaptersFromEnv(process.env),
+  adapters = adaptersFromEnv(process.env, { dataDir: path.dirname(store.file) }),
 } = {}) {
   const wh = writingHomeClient(writingHomeUrl);
   // One write at a time, so two quick taps can't overwrite each other.
@@ -186,7 +186,7 @@ export function createServer({
       }
       if (req.method === 'POST' && action === 'publish') {
         const { outcome, cut } = await publisher.publishOne(id, { force: true });
-        if (outcome !== 'published') return send(res, outcome === 'failed' ? 502 : 409, { error: cut.publishError, cut });
+        if (outcome !== 'published' && outcome !== 'drafted') return send(res, outcome === 'failed' ? 502 : 409, { error: cut.publishError, cut });
         return send(res, 200, cut);
       }
       if (req.method === 'POST' && action === 'schedule') {

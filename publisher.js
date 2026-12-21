@@ -42,7 +42,17 @@ export function createPublisher({ mutate, now, adapters = {}, loadMedia = async 
       const { skip, cut } = await claim(id, { force });
       if (skip) return { outcome: 'skipped', cut };
       try {
-        const { url } = await adapters[cut.platform].publish({ text: cut.text, key: cut.publishKey, media: await loadMedia(cut) });
+        const result = await adapters[cut.platform].publish({ text: cut.text, key: cut.publishKey, media: await loadMedia(cut) });
+        if (result.draft) {
+          // In the platform's drafts, not live: it stays Approved until you finish it there and paste the link.
+          const sent = await mutate((data) => {
+            const c = data.cuts.find((x) => x.id === id);
+            Object.assign(c, { sentToDraftsAt: now().toISOString(), scheduledAt: null, publishingAt: null, publishError: null });
+            return structuredClone(c);
+          });
+          return { outcome: 'drafted', cut: sent };
+        }
+        const { url } = result;
         const done = await mutate((data) => {
           const c = data.cuts.find((x) => x.id === id);
           Object.assign(c, { status: 'posted', postedUrl: url, postedAt: now().toISOString(), publishedBy: 'desk', publishingAt: null, publishError: null });
@@ -66,7 +76,7 @@ export function createPublisher({ mutate, now, adapters = {}, loadMedia = async 
     const t = now();
     const data = await mutate((d) => d.cuts.filter((c) => c.status === 'approved' && c.scheduledAt && new Date(c.scheduledAt) <= t
       && (!c.publishingAt || t - new Date(c.publishingAt) > STUCK_MS)).map((c) => c.id));
-    const report = { published: [], failed: [], skipped: [] };
+    const report = { published: [], drafted: [], failed: [], skipped: [] };
     for (const id of data) {
       const { outcome } = await publishOne(id);
       report[outcome].push(id);
