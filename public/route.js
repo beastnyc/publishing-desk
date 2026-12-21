@@ -89,3 +89,12 @@ export function placeOnCalendar(monday, cuts) {
   for (const d of days) d.cuts.sort((a, b) => (a.status === 'posted' ? a.postedAt : a.scheduledAt).localeCompare(b.status === 'posted' ? b.postedAt : b.scheduledAt));
   return { days, unscheduled, elsewhere };
 }
+
+// Substack has no publishing API: open a new post in the publication's own editor instead.
+export function substackEditorUrl(link) {
+  try {
+    const u = new URL(link);
+    if (u.protocol !== 'https:') return null;
+    return `${u.origin}/publish/post?type=newsletter`;
+  } catch { return null; }
+}

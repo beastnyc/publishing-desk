@@ -1,4 +1,4 @@
-import { parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar } from './route.js';
+import { parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar, substackEditorUrl } from './route.js';
 
 const $ = (id) => document.getElementById(id);
 const nameOf = (id) => board?.destinations?.find((d) => d.id === id)?.name ?? id;
@@ -354,6 +354,18 @@ function cutDetail(cut) {
         render();
       });
       body.append(el('div', { className: 'actions' }, now));
+    }
+    const editor = cut.platform === 'substack' && substackEditorUrl(board.destinations?.find((d) => d.id === 'substack')?.link);
+    if (editor) {
+      const open = el('button', { type: 'button', className: 'primary', textContent: 'Copy and open Substack' });
+      open.addEventListener('click', async () => {
+        // Open first, inside the tap, so Safari doesn't block the new tab; then copy.
+        window.open(editor, '_blank', 'noopener');
+        try { await navigator.clipboard.writeText(cut.text); open.textContent = 'Copied. Paste it into the new post'; }
+        catch { showError('Couldn\'t copy. Use the Copy button, then paste into Substack.'); }
+      });
+      body.append(el('div', { className: 'actions' }, open),
+        el('p', { className: 'hint', textContent: 'Substack has no way for apps to post, so this opens a new post in your Substack editor with the letter copied. Paste, press publish there, then paste the link below.' }));
     }
     const url = el('input', { type: 'url', placeholder: 'Paste the posted link', autocomplete: 'off' });
     url.setAttribute('aria-label', 'Posted link');
