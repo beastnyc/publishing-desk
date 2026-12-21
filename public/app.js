@@ -179,7 +179,7 @@ function chip(cut) {
     el('span', { className: 'chip-body' },
       el('strong', { textContent: cut.time ? `${cut.time} · ${name}` : name }),
       el('span', { textContent: preview(cut.text, 60) })),
-    el('span', { className: 'status', textContent: { scheduled: 'Scheduled', posted: 'Posted', approved: 'Approved', draft: 'Draft' }[tabOf(cut)] ?? '' }));
+    el('span', { className: 'status', textContent: (cut.publishError ? '⚠ ' : '') + ({ scheduled: 'Scheduled', posted: 'Posted', approved: 'Approved', draft: 'Draft' }[tabOf(cut)] ?? '') }));
   return a;
 }
 
@@ -238,6 +238,7 @@ function cutTile(cut) {
     ...(frame ? [frame] : []),
     body,
     ...(over ? [el('span', { className: 'warn', textContent: `${[...cut.text].length} of ${limit} characters: too long for ${name}` })] : []),
+    ...(cut.publishError ? [el('span', { className: 'warn', textContent: cut.publishError })] : []),
     ...(cut.status === 'posted' && cut.postedUrl ? [el('span', { className: 'meta', textContent: 'Live: ' + cut.postedUrl })] : []),
   );
   return el('li', {}, link);
@@ -288,9 +289,25 @@ function cutDetail(cut) {
       off.addEventListener('click', () => call('POST', `/api/cuts/${cut.id}/schedule`, { at: null }));
       row.append(off);
     }
+    const auto = (board.autoPublish ?? []).includes(cut.platform);
+    const whenText = cut.scheduledAt && new Date(cut.scheduledAt).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
     body.append(row, el('p', { className: 'hint', textContent: cut.scheduledAt
-      ? `Planned for ${new Date(cut.scheduledAt).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })}. Automatic posting is the next step being built; until then, post it yourself and paste the link below.`
-      : 'Pick when it should go out. It shows on the calendar.' }));
+      ? (auto ? `Posts on its own on ${whenText}, exactly as approved.` : `Planned for ${whenText}. ${nameOf(cut.platform)} isn't connected for automatic posting yet, so post it yourself then and paste the link below.`)
+      : (auto ? 'Pick when it should go out, or publish it now.' : 'Pick when it should go out. It shows on the calendar.') }));
+    if (auto) {
+      const now = el('button', { type: 'button', className: 'primary', textContent: `Publish to ${nameOf(cut.platform)} now` });
+      now.addEventListener('click', async () => {
+        now.disabled = true; now.textContent = 'Publishing…';
+        showError('');
+        const res = await fetch(`/api/cuts/${cut.id}/publish`, { method: 'POST' });
+        const json = await res.json();
+        const updated = res.ok ? json : json.cut;
+        if (!res.ok) showError(json.error);
+        if (updated) board.cuts = board.cuts.map((c) => (c.id === updated.id ? updated : c));
+        render();
+      });
+      body.append(el('div', { className: 'actions' }, now));
+    }
     const url = el('input', { type: 'url', placeholder: 'Paste the posted link', autocomplete: 'off' });
     url.setAttribute('aria-label', 'Posted link');
     const posted = el('button', { type: 'button', textContent: 'Mark posted', className: 'primary' });
@@ -302,6 +319,8 @@ function cutDetail(cut) {
     body.append(el('p', { className: 'posted-row' }, link));
   }
 
+  if (cut.publishError) body.prepend(el('p', { className: 'warn', textContent: cut.publishError }));
+  if (cut.publishedBy === 'desk') body.append(el('p', { className: 'hint', textContent: 'Published by the Desk.' }));
   return el('article', { className: `cut detail ${cut.status}` },
     el('header', { className: 'detail-top' },
       el('h1', { textContent: nameOf(cut.platform) }),
