@@ -52,6 +52,21 @@ export function addIdea(data, body = {}, now) {
   return idea;
 }
 
+// Bianca's own ideas, typed on the board: no key, no daily limit, saved straight away.
+export function addOwnIdea(data, { text, imageIdea = '', pillar = '', destination = null } = {}, now) {
+  const clean = typeof text === 'string' ? text.trim() : '';
+  if (!clean || clean.length > 1000) throw new InputError(400, 'Write the idea first (up to 1000 characters)');
+  if (pillar && !PILLARS.includes(pillar)) throw new InputError(400, 'pillar must be one of the four pillars');
+  if (destination !== null && !destinationsOf(data).some((d) => d.id === destination)) throw new InputError(400, 'destination is not on the list');
+  const idea = {
+    id: randomUUID(), kind: 'post', text: clean, imageIdea: String(imageIdea).trim(), pillar, destination,
+    source: { label: 'Bianca', url: null, private: false }, dedupeKey: null, author: 'bianca',
+    status: 'kept', usedInWeek: null, createdAt: now.toISOString(),
+  };
+  ideasOf(data).push(idea);
+  return idea;
+}
+
 export function listIdeas(data, status) {
   return ideasOf(data).filter((i) => !status || i.status === status)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -65,7 +80,7 @@ function find(data, id) {
 
 export function setIdeaStatus(data, id, { status } = {}) {
   const idea = find(data, id);
-  if (!['new', 'kept', 'dismissed'].includes(status)) throw new InputError(400, 'status must be new, kept or dismissed');
+  if (!['new', 'kept', 'drafting', 'dismissed'].includes(status)) throw new InputError(400, 'status must be new, kept, drafting or dismissed');
   idea.status = status;
   idea.usedInWeek = null;
   return idea;

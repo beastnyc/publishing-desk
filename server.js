@@ -4,7 +4,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './store.js';
 import { importIntoCut, setAnchor, writingHomeClient } from './writing-home.js';
-import { addIdea, keyMatches, listIdeas, setIdeaStatus, useIdea } from './ideas.js';
+import { addIdea, addOwnIdea, keyMatches, listIdeas, setIdeaStatus, useIdea } from './ideas.js';
 import { checkFor, saveCheck, saveMonthly } from './check.js';
 import { approveCut, editCut, markPosted, scheduleCut, skipCut } from './cuts.js';
 import { addDestination, destinationsOf, editDestination } from './destinations.js';
@@ -88,6 +88,10 @@ export function createServer({
       if (!keyMatches(given, ideasKey)) throw new InputError(401, 'Wrong or missing ideas key');
       const body = await readJson(req);
       return send(res, 201, await mutate((data) => addIdea(data, body, now())));
+    }
+    if (pathname === '/api/ideas/mine' && req.method === 'POST') {
+      const body = await readJson(req);
+      return send(res, 201, await mutate((data) => addOwnIdea(data, body, now())));
     }
     if (pathname === '/api/ideas' && req.method === 'GET') {
       const status = new URL(req.url, 'http://localhost').searchParams.get('status');

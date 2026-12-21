@@ -111,9 +111,17 @@
     </section>
 
     <section id="view-ideas" data-view="ideas" hidden>
-      <h2>Ideas</h2>
-      <p class="hint">Margot adds up to 8 ideas each morning. Nothing here posts anywhere.</p>
-      <ul id="idea-list"></ul>
+      <header class="page-head">
+        <span class="icon"><svg class="i"><use href="#i-create"/></svg></span>
+        <h1>Create</h1>
+        <span class="spacer"></span>
+      </header>
+      <form id="new-idea" class="new-idea">
+        <input name="ideaText" placeholder="Add an idea of your own" autocomplete="off" aria-label="New idea">
+        <button type="submit">Add idea</button>
+      </form>
+      <p class="hint">Margot adds up to 8 ideas each morning. Drag a card to another column, or press Make a post. Nothing here posts anywhere.</p>
+      <div id="idea-board" class="board"></div>
     </section>
 
     <section id="view-check" data-view="check" hidden>
