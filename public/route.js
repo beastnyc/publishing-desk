@@ -43,9 +43,11 @@ export function preview(text, max = 100) {
 }
 
 // Queue tabs, in the order a post moves. Always shown, even at 0, so you can see where things are.
-const TABS = [['draft', 'Drafts'], ['approved', 'Approved'], ['posted', 'Published'], ['skipped', 'Skipped']];
+const TABS = [['draft', 'Drafts'], ['approved', 'Approved'], ['scheduled', 'Scheduled'], ['posted', 'Published'], ['skipped', 'Skipped']];
+// Which tab a post sits in: an approved post with a time is Scheduled.
+export const tabOf = (cut) => (cut.status === 'approved' && cut.scheduledAt ? 'scheduled' : cut.status);
 export function queueTabs(cuts) {
-  return TABS.map(([key, label]) => ({ key, label, count: cuts.filter((c) => c.status === key).length }));
+  return TABS.map(([key, label]) => ({ key, label, count: cuts.filter((c) => tabOf(c) === key).length }));
 }
 
 // What the preview card looks like, per channel.
@@ -54,3 +56,36 @@ export const previewKind = (platform) => KINDS[platform] ?? 'site';
 
 // Character limits, so a preview can warn before you approve.
 export const PREVIEW_LIMITS = { threads: 500, bluesky: 300, instagram: 2200, tiktok: 4000 };
+
+// The week calendar, in New York time like the rest of the Desk.
+const TZ = 'America/New_York';
+const dayOf = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(iso));
+const timeOf = (iso) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+
+const whenOf = (iso) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+
+export function weekDays(monday) {
+  const start = new Date(`${monday}T12:00:00Z`);
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(start.getTime() + i * 86_400_000);
+    const date = d.toISOString().slice(0, 10);
+    const label = `${d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })} ${d.getUTCDate()}`;
+    return { date, label };
+  });
+}
+
+export function placeOnCalendar(monday, cuts) {
+  const days = weekDays(monday).map((d) => ({ ...d, cuts: [] }));
+  const unscheduled = [];
+  const elsewhere = [];
+  for (const cut of cuts) {
+    if (cut.status === 'skipped') continue;
+    const at = cut.status === 'posted' ? cut.postedAt : cut.scheduledAt;
+    const day = at && days.find((d) => d.date === dayOf(at));
+    if (day) day.cuts.push({ ...cut, time: timeOf(at) });
+    else if (at) elsewhere.push({ ...cut, when: whenOf(at) });
+    else unscheduled.push(cut);
+  }
+  for (const d of days) d.cuts.sort((a, b) => (a.status === 'posted' ? a.postedAt : a.scheduledAt).localeCompare(b.status === 'posted' ? b.postedAt : b.scheduledAt));
+  return { days, unscheduled, elsewhere };
+}

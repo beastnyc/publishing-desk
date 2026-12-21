@@ -1,4 +1,4 @@
-import { parseRoute, weekHref, weekSummary, queueTabs, previewKind, preview, PREVIEW_LIMITS } from './route.js';
+import { parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar } from './route.js';
 
 const $ = (id) => document.getElementById(id);
 const nameOf = (id) => board?.destinations?.find((d) => d.id === id)?.name ?? id;
@@ -30,6 +30,7 @@ async function load(week = weekRef) {
 // One screen at a time: the address bar says which.
 function show() {
   route = parseRoute(location.hash);
+  showError('');
   const view = route.view;
   for (const section of document.querySelectorAll('main > section[data-view]')) section.hidden = section.dataset.view !== view;
   for (const link of document.querySelectorAll('#sidebar a[data-view]')) {
@@ -50,7 +51,7 @@ function renderChannels() {
     const a = el('a', { href: `#cut/${c.id}`, className: route.view === 'cut' && route.cutId === c.id ? 'on' : '' },
       el('span', { className: 'dot', style: `background:${DOT[c.status] ?? 'var(--line)'}` }),
       el('span', { textContent: nameOf(c.platform) }),
-      el('span', { className: 'n', textContent: STATUS[c.status] ?? c.status }));
+      el('span', { className: 'n', textContent: tabOf(c) === 'scheduled' ? 'Scheduled' : (STATUS[c.status] ?? c.status) }));
     a.dataset.status = c.status;
     return a;
   }));
@@ -73,7 +74,7 @@ function render() {
   $('new-week').hidden = Boolean(board.week);
   $('anchor').replaceChildren();
   $('pillar-chip').hidden = !board.week;
-  $('queue-tabs').hidden = !board.week;
+  $('mode').hidden = !board.week;
   if (board.week) {
     $('pillar-chip').textContent = board.week.pillar;
     const sum = weekSummary(board.cuts);
@@ -87,7 +88,7 @@ function render() {
       bar,
     );
   }
-  renderQueue();
+  renderMode();
   renderAddSite();
   renderSites();
   renderWeekIdeas();
@@ -160,6 +161,43 @@ async function call(method, path, body) {
   return json;
 }
 
+let mode = 'calendar';
+function renderMode() {
+  for (const b of $('mode').querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.mode === mode));
+  $('calendar-view').hidden = !board.week || mode !== 'calendar';
+  $('queue-view').hidden = !board.week || mode !== 'queue';
+  if (!board.week) return;
+  renderCalendar();
+  renderQueue();
+}
+for (const b of $('mode').querySelectorAll('button')) b.addEventListener('click', () => { mode = b.dataset.mode; renderMode(); });
+
+function chip(cut) {
+  const name = nameOf(cut.platform);
+  const a = el('a', { className: `chip-post ${tabOf(cut)}`, href: `#cut/${cut.id}` },
+    el('span', { className: `pv-icon ${cut.platform}`, textContent: name.slice(0, 1) }),
+    el('span', { className: 'chip-body' },
+      el('strong', { textContent: cut.time ? `${cut.time} · ${name}` : name }),
+      el('span', { textContent: preview(cut.text, 60) })),
+    el('span', { className: 'status', textContent: { scheduled: 'Scheduled', posted: 'Posted', approved: 'Approved', draft: 'Draft' }[tabOf(cut)] ?? '' }));
+  return a;
+}
+
+function renderCalendar() {
+  const { days, unscheduled, elsewhere } = placeOnCalendar(board.weekOf, board.cuts);
+  $('unscheduled').hidden = unscheduled.length + elsewhere.length === 0;
+  $('unscheduled').replaceChildren(
+    ...(unscheduled.length ? [el('h3', { textContent: `Not scheduled yet (${unscheduled.length})` }),
+      el('div', { className: 'strip' }, ...unscheduled.map(chip))] : []),
+    ...(elsewhere.length ? [el('h3', { textContent: `On other weeks (${elsewhere.length})` }),
+      el('div', { className: 'strip' }, ...elsewhere.map((c) => chip({ ...c, time: c.when })))] : []));
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+  $('calendar').hidden = false;
+  $('calendar').replaceChildren(...days.map((d) => el('div', { className: `day${d.date === today ? ' today' : ''}` },
+    el('p', { className: 'day-label', textContent: d.label }),
+    ...(d.cuts.length ? d.cuts.map(chip) : [el('p', { className: 'day-empty', textContent: '·' })]))));
+}
+
 let tab = 'draft';
 function renderQueue() {
   const tabs = queueTabs(board.cuts);
@@ -171,7 +209,7 @@ function renderQueue() {
     b.addEventListener('click', () => { tab = t.key; tabPicked = true; renderQueue(); });
     return b;
   }));
-  const shown = board.cuts.filter((c) => c.status === tab);
+  const shown = board.cuts.filter((c) => tabOf(c) === tab);
   $('cuts').replaceChildren(...(shown.length ? shown.map(cutTile)
     : [el('li', { className: 'hint empty-tab', textContent: `Nothing ${tabs.find((t) => t.key === tab).label.toLowerCase()} this week.` })]));
 }
@@ -205,6 +243,8 @@ function cutTile(cut) {
   return el('li', {}, link);
 }
 
+const toLocalInput = (iso) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
+
 function cutDetail(cut) {
   const text = el('textarea', { value: cut.text, rows: 5, disabled: cut.status === 'posted' });
   text.setAttribute('aria-label', `${nameOf(cut.platform)} text`);
@@ -236,6 +276,21 @@ function cutDetail(cut) {
   if (cut.status !== 'posted') actions.append(pullButton(cut));
   const body = el('div', { className: 'cut-body' }, text, actions);
   if (cut.status === 'approved') {
+    const when = el('input', { type: 'datetime-local', value: cut.scheduledAt ? toLocalInput(cut.scheduledAt) : '' });
+    when.setAttribute('aria-label', 'When to post');
+    const set = el('button', { type: 'button', className: 'primary', textContent: cut.scheduledAt ? 'Change time' : 'Schedule' });
+    set.addEventListener('click', () => when.value
+      ? call('POST', `/api/cuts/${cut.id}/schedule`, { at: new Date(when.value).toISOString() })
+      : showError('Pick a day and time first'));
+    const row = el('div', { className: 'posted-row schedule-row' }, when, set);
+    if (cut.scheduledAt) {
+      const off = el('button', { type: 'button', textContent: 'Unschedule' });
+      off.addEventListener('click', () => call('POST', `/api/cuts/${cut.id}/schedule`, { at: null }));
+      row.append(off);
+    }
+    body.append(row, el('p', { className: 'hint', textContent: cut.scheduledAt
+      ? `Planned for ${new Date(cut.scheduledAt).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })}. Automatic posting is the next step being built; until then, post it yourself and paste the link below.`
+      : 'Pick when it should go out. It shows on the calendar.' }));
     const url = el('input', { type: 'url', placeholder: 'Paste the posted link', autocomplete: 'off' });
     url.setAttribute('aria-label', 'Posted link');
     const posted = el('button', { type: 'button', textContent: 'Mark posted', className: 'primary' });

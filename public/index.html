@@ -50,8 +50,18 @@
         <label>Anchor piece title <input name="anchorTitle" autocomplete="off"></label>
         <button type="submit" class="primary">Plan this week</button>
       </form>
-      <div id="queue-tabs" class="tabs" role="tablist" aria-label="Where posts stand" hidden></div>
-      <ul id="cuts"></ul>
+      <div id="mode" class="tabs" role="tablist" aria-label="View" hidden>
+        <button type="button" role="tab" data-mode="calendar" aria-selected="true">Calendar</button>
+        <button type="button" role="tab" data-mode="queue" aria-selected="false">Queue</button>
+      </div>
+      <div id="calendar-view">
+        <div id="unscheduled" hidden></div>
+        <div id="calendar" class="calendar" hidden></div>
+      </div>
+      <div id="queue-view" hidden>
+        <div id="queue-tabs" class="tabs" role="tablist" aria-label="Where posts stand"></div>
+        <ul id="cuts"></ul>
+      </div>
       <form id="add-site" class="add-site" hidden>
         <label>Add a site to this week <select name="destination"></select></label>
         <button type="submit">Add</button>

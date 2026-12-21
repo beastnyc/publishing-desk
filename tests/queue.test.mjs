@@ -10,6 +10,7 @@ test('queue tabs always show, with counts, in the order a post moves', () => {
   assert.deepEqual(queueTabs(cuts), [
     { key: 'draft', label: 'Drafts', count: 2 },
     { key: 'approved', label: 'Approved', count: 1 },
+    { key: 'scheduled', label: 'Scheduled', count: 0 },
     { key: 'posted', label: 'Published', count: 1 },
     { key: 'skipped', label: 'Skipped', count: 0 },
   ]);
