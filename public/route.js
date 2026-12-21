@@ -41,3 +41,16 @@ export function preview(text, max = 100) {
   if (!line) return 'Nothing written yet';
   return line.length > max ? `${line.slice(0, max)}…` : line;
 }
+
+// Queue tabs, in the order a post moves. Always shown, even at 0, so you can see where things are.
+const TABS = [['draft', 'Drafts'], ['approved', 'Approved'], ['posted', 'Published'], ['skipped', 'Skipped']];
+export function queueTabs(cuts) {
+  return TABS.map(([key, label]) => ({ key, label, count: cuts.filter((c) => c.status === key).length }));
+}
+
+// What the preview card looks like, per channel.
+const KINDS = { instagram: 'square', threads: 'short', bluesky: 'short', tiktok: 'video', substack: 'letter', github: 'repo' };
+export const previewKind = (platform) => KINDS[platform] ?? 'site';
+
+// Character limits, so a preview can warn before you approve.
+export const PREVIEW_LIMITS = { threads: 500, bluesky: 300, instagram: 2200, tiktok: 4000 };
