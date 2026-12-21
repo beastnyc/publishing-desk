@@ -7,7 +7,8 @@ import { importIntoCut, setAnchor, writingHomeClient } from './writing-home.js';
 import { addIdea, addOwnIdea, keyMatches, listIdeas, setIdeaStatus, useIdea } from './ideas.js';
 import { checkFor, saveCheck, saveMonthly } from './check.js';
 import { approveCut, editCut, markPosted, scheduleCut, skipCut } from './cuts.js';
-import { addDestination, destinationsOf, editDestination } from './destinations.js';
+import { addChannel, addDestination, destinationsOf, editDestination } from './destinations.js';
+import { loadBrands } from './brands.js';
 import { createPublisher } from './publisher.js';
 import { createPosts } from './posts.js';
 import { addFeed, fetchFeed, findFeed, listFeeds, removeFeed } from './feeds.js';
@@ -50,6 +51,7 @@ export function createServer({
   feedFetch = undefined,
   margot = margotFromEnv(process.env),
   feedLookup = undefined,
+  brandsFetch = fetch,
 } = {}) {
   const wh = writingHomeClient(writingHomeUrl);
   const feedCache = new Map();
@@ -113,6 +115,15 @@ export function createServer({
     if (idm && req.method === 'POST' && idm[2]) {
       const body = await readJson(req);
       return send(res, 200, await mutate((data) => useIdea(data, idm[1], body)));
+    }
+    if (pathname === '/api/brands' && req.method === 'GET') {
+      const r = await loadBrands({ ...(await store.load()) }, brandsFetch);
+      if (r.live) await mutate((data) => { data.brands = r.brands; });
+      return send(res, 200, r);
+    }
+    if (pathname === '/api/channels' && req.method === 'POST') {
+      const body = await readJson(req);
+      return send(res, 201, await mutate((data) => addChannel(data, body)));
     }
     if (pathname === '/api/destinations' && req.method === 'GET') {
       return send(res, 200, destinationsOf(await store.load()));
