@@ -338,13 +338,16 @@ function cutDetail(cut) {
     }
     const auto = (board.autoPublish ?? []).includes(cut.platform);
     const whenText = cut.scheduledAt && new Date(cut.scheduledAt).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
+    const toDrafts = auto && cut.platform === 'tiktok';
     body.append(row, el('p', { className: 'hint', textContent: cut.scheduledAt
-      ? (auto ? `Posts on its own on ${whenText}, exactly as approved.` : `Planned for ${whenText}. ${nameOf(cut.platform)} isn't connected for automatic posting yet, so post it yourself then and paste the link below.`)
+      ? (toDrafts ? `Goes to your TikTok drafts on ${whenText}. Then open TikTok to add the caption and post it.`
+        : auto ? `Posts on its own on ${whenText}, exactly as approved.` : `Planned for ${whenText}. ${nameOf(cut.platform)} isn't connected for automatic posting yet, so post it yourself then and paste the link below.`)
       : (auto ? 'Pick when it should go out, or publish it now.' : 'Pick when it should go out. It shows on the calendar.') }));
     if (auto) {
-      const now = el('button', { type: 'button', className: 'primary', textContent: `Publish to ${nameOf(cut.platform)} now` });
+      const nowLabel = toDrafts ? (cut.sentToDraftsAt ? 'Send to TikTok drafts again' : 'Send to TikTok drafts now') : `Publish to ${nameOf(cut.platform)} now`;
+      const now = el('button', { type: 'button', className: 'primary', textContent: nowLabel });
       now.addEventListener('click', async () => {
-        now.disabled = true; now.textContent = 'Publishing…';
+        now.disabled = true; now.textContent = toDrafts ? 'Sending…' : 'Publishing…';
         showError('');
         const res = await fetch(`/api/cuts/${cut.id}/publish`, { method: 'POST' });
         const json = await res.json();
@@ -354,6 +357,10 @@ function cutDetail(cut) {
         render();
       });
       body.append(el('div', { className: 'actions' }, now));
+    }
+    if (cut.sentToDraftsAt) {
+      const sentText = new Date(cut.sentToDraftsAt).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
+      body.append(el('p', { className: 'note-ok', textContent: `In your TikTok drafts since ${sentText}. Open TikTok, tap the notification, paste the caption (Copy above), post it, then paste the link below.` }));
     }
     const editor = cut.platform === 'substack' && substackEditorUrl(board.destinations?.find((d) => d.id === 'substack')?.link);
     if (editor) {
