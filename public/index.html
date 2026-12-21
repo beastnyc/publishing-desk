@@ -63,8 +63,13 @@
         <button type="submit" class="primary">Plan this week</button>
       </form>
       <div id="mode" class="tabs" role="tablist" aria-label="View" hidden>
+        <button type="button" role="tab" data-mode="list" aria-selected="false">List</button>
         <button type="button" role="tab" data-mode="calendar" aria-selected="true">Calendar</button>
         <button type="button" role="tab" data-mode="queue" aria-selected="false">Queue</button>
+      </div>
+      <div id="list-view" hidden>
+        <div id="list-filter" class="filter" role="group" aria-label="Show channel"></div>
+        <div id="publish-list"></div>
       </div>
       <div id="calendar-view">
         <div id="unscheduled" hidden></div>
@@ -118,6 +123,9 @@
     </section>
 
     <section id="view-sites" data-view="sites" hidden>
+      <h2>Posting times</h2>
+      <p class="hint">Add to queue puts an approved post in its channel's next open time. Times are New York time.</p>
+      <div id="posting-times"></div>
       <h2>Sites and platforms</h2>
       <ul id="site-list"></ul>
       <form id="new-site">

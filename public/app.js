@@ -1,4 +1,4 @@
-import { parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar, substackEditorUrl } from './route.js';
+import { parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar, substackEditorUrl, publishList, expandDays, DAY_CHOICES, DAY_SHORT } from './route.js';
 
 const $ = (id) => document.getElementById(id);
 const nameOf = (id) => board?.destinations?.find((d) => d.id === id)?.name ?? id;
@@ -90,6 +90,7 @@ function render() {
   renderMode();
   renderAddSite();
   renderSites();
+  renderPostingTimes();
   renderWeekIdeas();
   renderAnchorPick();
   renderChannels();
@@ -165,11 +166,99 @@ function renderMode() {
   for (const b of $('mode').querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.mode === mode));
   $('calendar-view').hidden = !board.week || mode !== 'calendar';
   $('queue-view').hidden = !board.week || mode !== 'queue';
+  $('list-view').hidden = !board.week || mode !== 'list';
   if (!board.week) return;
   renderCalendar();
   renderQueue();
+  if (mode === 'list') loadPublishList();
 }
+
+// ---- Publish list: upcoming posting times, filled or open, like Buffer's queue ----
+let postingTimes = {};
+let listChannel = 'all';
+async function loadPostingTimes() {
+  const res = await fetch('/api/posting-times');
+  if (res.ok) postingTimes = await res.json();
+}
+
+async function loadPublishList() {
+  await loadPostingTimes();
+  const channels = Object.keys(postingTimes);
+  const slots = Object.fromEntries(await Promise.all(channels.map(async (ch) => {
+    const res = await fetch(`/api/posting-times/${encodeURIComponent(ch)}/next?count=10`);
+    return [ch, res.ok ? await res.json() : []];
+  })));
+  const picked = listChannel === 'all' ? slots : { [listChannel]: slots[listChannel] ?? [] };
+  const cuts = listChannel === 'all' ? board.cuts : board.cuts.filter((c) => c.platform === listChannel);
+  const filters = ['all', ...new Set([...channels, ...board.cuts.map((c) => c.platform)])];
+  $('list-filter').replaceChildren(...filters.map((ch) => {
+    const b = el('button', { type: 'button' }, ...(ch === 'all' ? [] : [el('span', { className: `dot ${ch}` })]), ch === 'all' ? 'All channels' : nameOf(ch));
+    b.setAttribute('aria-pressed', String(ch === listChannel));
+    b.addEventListener('click', () => { listChannel = ch; loadPublishList(); });
+    return b;
+  }));
+  const days = publishList(picked, cuts, new Date());
+  if (!days.length) {
+    $('publish-list').replaceChildren(el('div', { className: 'empty-tab' },
+      el('p', { textContent: channels.length ? 'Nothing coming up.' : 'No posting times yet.' }),
+      el('a', { href: '#sites', className: 'btn', textContent: 'Set posting times' })));
+    return;
+  }
+  $('publish-list').replaceChildren(...days.map((d) => el('section', { className: 'list-day' },
+    el('h3', { textContent: d.label }),
+    ...d.items.map((it) => (it.cut
+      ? el('a', { className: 'slot filled', href: `#cut/${it.cut.id}` },
+        el('span', { className: 'slot-time', textContent: it.time }),
+        el('span', { className: `dot ${it.channel}` }),
+        el('span', { className: 'slot-text', textContent: preview(it.cut.text, 120) || nameOf(it.channel) }),
+        el('span', { className: 'slot-who', textContent: nameOf(it.channel) }))
+      : el('div', { className: 'slot open' },
+        el('span', { className: 'slot-time', textContent: it.time }),
+        el('span', { className: `dot ${it.channel}` }),
+        el('span', { className: 'slot-text', textContent: `Open slot for ${nameOf(it.channel)}` })))))));
+}
+
+const twelve = (t) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+function renderPostingTimes() {
+  const channels = board.destinations.filter((d) => d.active);
+  $('posting-times').replaceChildren(...channels.map((d) => {
+    const sched = postingTimes[d.id] ?? {};
+    const save = async (next) => {
+      showError('');
+      const res = await fetch(`/api/posting-times/${encodeURIComponent(d.id)}`, {
+        method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(next),
+      });
+      const json = await res.json();
+      if (!res.ok) return showError(json.error);
+      if (Object.keys(json).length) postingTimes[d.id] = json; else delete postingTimes[d.id];
+      renderPostingTimes();
+    };
+    const chips = Object.entries(sched).flatMap(([day, times]) => times.map((t) => {
+      const x = el('button', { type: 'button', className: 'chip-x', textContent: '×' });
+      x.setAttribute('aria-label', `Remove ${DAY_SHORT[day]} ${twelve(t)}`);
+      x.addEventListener('click', () => save({ ...sched, [day]: sched[day].filter((v) => v !== t) }));
+      return el('span', { className: 'time-chip' }, `${DAY_SHORT[day]} ${twelve(t)}`, x);
+    }));
+    const days = el('select', {}, ...DAY_CHOICES.map(([v, label]) => el('option', { value: v, textContent: label })));
+    days.setAttribute('aria-label', `${d.name} days`);
+    const time = el('input', { type: 'time', value: '09:00' });
+    time.setAttribute('aria-label', `${d.name} time`);
+    const add = el('button', { type: 'button', textContent: 'Add time' });
+    add.addEventListener('click', () => {
+      if (!time.value) return;
+      const next = { ...sched };
+      for (const day of expandDays(days.value)) next[day] = [...(next[day] ?? []), time.value];
+      save(next);
+    });
+    return el('div', { className: 'times-row' },
+      el('p', { className: 'times-name' }, el('span', { className: `dot ${d.id}` }), d.name),
+      el('div', { className: 'time-chips' }, ...(chips.length ? chips : [el('span', { className: 'hint', textContent: 'No times yet' })])),
+      el('div', { className: 'times-add' }, days, time, add));
+  }));
+}
+
 for (const b of $('mode').querySelectorAll('button')) b.addEventListener('click', () => { mode = b.dataset.mode; renderMode(); });
+
 
 function chip(cut) {
   const name = nameOf(cut.platform);
@@ -330,6 +419,12 @@ function cutDetail(cut) {
       ? call('POST', `/api/cuts/${cut.id}/schedule`, { at: new Date(when.value).toISOString() })
       : showError('Pick a day and time first'));
     const row = el('div', { className: 'posted-row schedule-row' }, when, set);
+    if (!cut.scheduledAt) {
+      const queue = el('button', { type: 'button', className: 'primary', textContent: 'Add to queue' });
+      queue.addEventListener('click', () => call('POST', `/api/cuts/${cut.id}/queue`));
+      set.className = '';
+      row.prepend(queue);
+    }
     if (cut.scheduledAt) {
       const off = el('button', { type: 'button', textContent: 'Unschedule' });
       off.addEventListener('click', () => call('POST', `/api/cuts/${cut.id}/schedule`, { at: null }));
@@ -420,7 +515,7 @@ $('new-week').addEventListener('submit', async (event) => {
 });
 
 show();
-load();
+loadPostingTimes().then(load);
 loadIdeas();
 
 function renderAddSite() {
