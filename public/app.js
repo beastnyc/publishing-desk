@@ -191,7 +191,31 @@ function render() {
 }
 
 let check = null;
+async function loadInsights() {
+  const res = await fetch('/api/insights');
+  if (!res.ok) return;
+  const { totals: t, weeks, channels } = await res.json();
+  const stat = (n, label, warn = false) => el('div', { className: `stat${warn && n ? ' warn-stat' : ''}` }, el('strong', { textContent: String(n) }), el('span', { textContent: label }));
+  $('insight-stats').replaceChildren(
+    stat(t.published, `published (${t.byDesk} by the Desk)`), stat(t.scheduled, 'scheduled'), stat(t.waiting, 'drafts waiting on you'),
+    stat(t.failed, 'failed to post', true), stat(t.margotDrafts, 'drafted with Margot'), stat(t.ideasUsed, 'ideas used'), stat(t.anchorsShipped, 'anchor pieces shipped'));
+  const label = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  $('insight-weeks').replaceChildren(
+    el('tr', {}, ...['Week of', 'Planned', 'Approved', 'Published', 'Anchor', 'Best'].map((h) => el('th', { textContent: h }))),
+    ...weeks.map((w) => el('tr', {},
+      el('td', {}, el('a', { href: weekHref(w.weekOf), textContent: label(w.weekOf) })),
+      el('td', { textContent: String(w.planned) }), el('td', { textContent: String(w.approved) }), el('td', { textContent: String(w.published) }),
+      el('td', { textContent: w.anchorShipped ? 'Shipped' : '·' }), el('td', { textContent: w.best ? nameOf(w.best) : '·' }))));
+  const max = Math.max(1, ...channels.map((c) => c.published));
+  $('insight-channels').replaceChildren(...(channels.length ? channels.map((c) => el('div', { className: 'bar-row' },
+    el('span', { className: 'bar-name' }, el('span', { className: `dot ${c.channel}` }), nameOf(c.channel)),
+    el('span', { className: 'bar-track' }, el('i', { className: c.channel, style: `width:${(c.published / max) * 100}%` })),
+    el('span', { className: 'bar-n', textContent: String(c.published) })))
+    : [el('p', { className: 'hint', textContent: 'Nothing published yet.' })]));
+}
+
 async function loadCheck() {
+  loadInsights();
   if (!board?.week) return;
   const res = await fetch(`/api/weeks/${board.weekOf}/check`);
   if (!res.ok) return;

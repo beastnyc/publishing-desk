@@ -11,6 +11,7 @@ import { addDestination, destinationsOf, editDestination } from './destinations.
 import { createPublisher } from './publisher.js';
 import { createPosts } from './posts.js';
 import { addFeed, fetchFeed, findFeed, listFeeds, removeFeed } from './feeds.js';
+import { insightsFor } from './insights.js';
 import { askMargot, margotFromEnv } from './margot.js';
 import { addTemplate, deleteTemplate, listTemplates } from './templates.js';
 import { nextFreeSlot, postingTimesOf, setPostingTimes, slotsFor, timeForDay } from './posting-times.js';
@@ -124,6 +125,9 @@ export function createServer({
     if (d && req.method === 'PATCH') {
       const body = await readJson(req);
       return send(res, 200, await mutate((data) => editDestination(data, d[1], body)));
+    }
+    if (pathname === '/api/insights' && req.method === 'GET') {
+      return send(res, 200, insightsFor(await store.load(), now()));
     }
     if (pathname === '/api/margot/suggest' && req.method === 'POST') {
       const body = await readJson(req);
