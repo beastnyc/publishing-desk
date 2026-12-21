@@ -192,3 +192,10 @@ export function shiftMonth(month, n) {
 // ---- Ideas board (Create) ----
 const IDEA_COLUMNS = [['new', 'New ideas'], ['kept', 'Saved'], ['drafting', 'Drafting'], ['used', 'Used']];
 export const ideaColumns = (ideas) => IDEA_COLUMNS.map(([key, label]) => ({ key, label, ideas: ideas.filter((i) => i.status === key) }));
+
+// ---- Templates ----
+export function blanksIn(body) {
+  const out = [];
+  for (const m of String(body).matchAll(/\[([^\]\n]{1,40})\]/g)) if (!out.includes(m[1])) out.push(m[1]);
+  return out;
+}

@@ -10,6 +10,7 @@ import { approveCut, editCut, markPosted, scheduleCut, skipCut } from './cuts.js
 import { addDestination, destinationsOf, editDestination } from './destinations.js';
 import { createPublisher } from './publisher.js';
 import { createPosts } from './posts.js';
+import { addTemplate, deleteTemplate, listTemplates } from './templates.js';
 import { nextFreeSlot, postingTimesOf, setPostingTimes, slotsFor, timeForDay } from './posting-times.js';
 import { checkMix, mediaStore, readBody } from './media.js';
 import path from 'node:path';
@@ -117,6 +118,17 @@ export function createServer({
     if (d && req.method === 'PATCH') {
       const body = await readJson(req);
       return send(res, 200, await mutate((data) => editDestination(data, d[1], body)));
+    }
+    if (pathname === '/api/templates' && req.method === 'GET') {
+      return send(res, 200, listTemplates(await store.load()));
+    }
+    if (pathname === '/api/templates' && req.method === 'POST') {
+      const body = await readJson(req);
+      return send(res, 201, await mutate((data) => addTemplate(data, body)));
+    }
+    const tp = pathname.match(/^\/api\/templates\/([^/]+)$/);
+    if (tp && req.method === 'DELETE') {
+      return send(res, 200, await mutate((data) => deleteTemplate(data, tp[1])));
     }
     if (pathname === '/api/posts' && req.method === 'POST') {
       const body = await readJson(req);
