@@ -138,14 +138,17 @@ export function createServer({
       return send(res, 200, await mutate((data) => editDestination(data, d[1], body)));
     }
     if (pathname === '/api/insights' && req.method === 'GET') {
-      return send(res, 200, insightsFor(await store.load(), now()));
+      const only = new URL(req.url, 'http://x').searchParams.get('channels');
+      return send(res, 200, insightsFor(await store.load(), now(), only ? new Set(only.split(',')) : null));
     }
     if (pathname === '/api/margot/suggest' && req.method === 'POST') {
       const body = await readJson(req);
       const data = await store.load();
       const idea = body.ideaId ? (data.ideas ?? []).find((i) => i.id === body.ideaId) ?? null : null;
       if (body.ideaId && !idea) throw new InputError(404, 'No such idea');
-      return send(res, 200, await askMargot(margot, { task: body.task, text: body.text, channel: body.channel ?? null, idea }));
+      // A brand's channel (instagram-myhyperfix) goes to Margot as its platform, so she knows the limit.
+      const channel = body.channel ? destinationsOf(data).find((d) => d.id === body.channel)?.platform ?? body.channel : null;
+      return send(res, 200, await askMargot(margot, { task: body.task, text: body.text, channel, idea }));
     }
     if (pathname === '/api/feeds' && req.method === 'GET') {
       return send(res, 200, listFeeds(await store.load()));
