@@ -446,3 +446,19 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .template .actions button { flex: 0 1 auto; padding: 5px 10px; font-size: 12px; }
 .new-template h3 { margin: 0; }
 .new-template { padding: 14px; margin-top: 18px; max-width: 40rem; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+
+/* ---- Feeds (redesign slice 7) ---- */
+.new-idea .feed-name { flex: 0 1 11rem; }
+.feeds { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 14px; margin-top: 10px; align-items: start; }
+.feed-list { display: grid; gap: 4px; }
+.feed-row { display: flex; align-items: center; }
+.feed-row > button:first-child { flex: 1; text-align: left; border: 0; padding: 7px 10px; color: #b4b4bc; font-weight: 500; }
+.feed-row > button[aria-pressed="true"] { background: #232327; color: var(--ink); }
+.feed-items { display: grid; gap: 8px; }
+.feed-item { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); display: grid; gap: 4px; }
+.feed-item h3 { margin: 0; font-size: 14px; text-transform: none; letter-spacing: 0; }
+.feed-item h3 a { color: var(--ink); text-decoration: none; }
+.feed-item h3 a:hover { color: var(--accent); }
+.feed-foot { display: flex; align-items: center; justify-content: space-between; }
+.feed-foot button { padding: 4px 10px; font-size: 12px; }
+@media (max-width: 760px) { .feeds { grid-template-columns: 1fr; } }

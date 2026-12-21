@@ -767,9 +767,63 @@ for (const b of document.querySelectorAll('#create-tabs [data-create]')) {
     for (const x of document.querySelectorAll('#create-tabs [data-create]')) x.setAttribute('aria-selected', String(x === b));
     $('create-ideas').hidden = createTab !== 'ideas';
     $('create-templates').hidden = createTab !== 'templates';
+    $('create-feeds').hidden = createTab !== 'feeds';
     if (createTab === 'templates') loadTemplates();
+    if (createTab === 'feeds') loadFeeds();
   });
 }
+
+// ---- Feeds: read sites and Bluesky accounts she likes; save an item as an idea ----
+let feeds = [];
+let feedOpen = null;
+async function loadFeeds() {
+  const res = await fetch('/api/feeds');
+  if (!res.ok) return;
+  feeds = await res.json();
+  if (!feeds.some((f) => f.id === feedOpen)) feedOpen = feeds[0]?.id ?? null;
+  $('feed-list').replaceChildren(...(feeds.length ? feeds.map((f) => {
+    const b = el('button', { type: 'button', textContent: f.name });
+    b.setAttribute('aria-pressed', String(f.id === feedOpen));
+    b.addEventListener('click', () => { feedOpen = f.id; loadFeeds(); });
+    const x = el('button', { type: 'button', className: 'chip-x', textContent: '×' });
+    x.setAttribute('aria-label', `Remove ${f.name}`);
+    x.addEventListener('click', async () => { await fetch(`/api/feeds/${f.id}`, { method: 'DELETE' }); loadFeeds(); });
+    return el('div', { className: 'feed-row' }, b, x);
+  }) : [el('p', { className: 'hint', textContent: 'No feeds yet.' })]));
+  if (!feedOpen) { $('feed-items').replaceChildren(); return; }
+  $('feed-items').replaceChildren(el('p', { className: 'hint', textContent: 'Loading…' }));
+  const r = await fetch(`/api/feeds/${feedOpen}/items`);
+  const json = await r.json();
+  if (!r.ok) { $('feed-items').replaceChildren(el('p', { className: 'warn', textContent: json.error })); return; }
+  const id = feedOpen;
+  $('feed-items').replaceChildren(...(json.items.length ? json.items.map((it) => {
+    const save = el('button', { type: 'button', textContent: 'Save as idea' });
+    save.addEventListener('click', async () => {
+      const res2 = await fetch(`/api/feeds/${id}/save`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: it.title, link: it.link }) });
+      if (!res2.ok) return showError((await res2.json()).error);
+      save.textContent = 'Saved'; save.disabled = true;
+      loadIdeas();
+    });
+    const title = it.link ? el('a', { href: it.link, target: '_blank', rel: 'noopener', textContent: it.title || it.link }) : el('span', { textContent: it.title });
+    return el('article', { className: 'feed-item' },
+      el('h3', {}, title),
+      ...(it.summary ? [el('p', { className: 'meta', textContent: it.summary })] : []),
+      el('div', { className: 'feed-foot' },
+        el('span', { className: 'meta', textContent: it.date ? new Date(it.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '' }), save));
+  }) : [el('p', { className: 'hint', textContent: 'Nothing in this feed yet.' })]));
+}
+
+$('new-feed').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  showError('');
+  const f = event.target;
+  const res = await fetch('/api/feeds', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: f.feedName.value, url: f.feedUrl.value }) });
+  const json = await res.json();
+  if (!res.ok) return showError(json.error);
+  f.reset();
+  feedOpen = json.id;
+  loadFeeds();
+});
 
 async function loadTemplates() {
   const res = await fetch('/api/templates');

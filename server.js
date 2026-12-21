@@ -10,6 +10,7 @@ import { approveCut, editCut, markPosted, scheduleCut, skipCut } from './cuts.js
 import { addDestination, destinationsOf, editDestination } from './destinations.js';
 import { createPublisher } from './publisher.js';
 import { createPosts } from './posts.js';
+import { addFeed, fetchFeed, findFeed, listFeeds, removeFeed } from './feeds.js';
 import { addTemplate, deleteTemplate, listTemplates } from './templates.js';
 import { nextFreeSlot, postingTimesOf, setPostingTimes, slotsFor, timeForDay } from './posting-times.js';
 import { checkMix, mediaStore, readBody } from './media.js';
@@ -44,8 +45,11 @@ export function createServer({
   ideasKey = process.env.PUBLISHING_DESK_IDEAS_KEY ?? '',
   writingHomeUrl = process.env.WRITING_HOME_URL ?? 'http://127.0.0.1:5193',
   adapters = adaptersFromEnv(process.env, { dataDir: path.dirname(store.file) }),
+  feedFetch = undefined,
+  feedLookup = undefined,
 } = {}) {
   const wh = writingHomeClient(writingHomeUrl);
+  const feedCache = new Map();
   // One write at a time, so two quick taps can't overwrite each other.
   let queue = Promise.resolve();
   const mutate = (fn) => {
@@ -118,6 +122,37 @@ export function createServer({
     if (d && req.method === 'PATCH') {
       const body = await readJson(req);
       return send(res, 200, await mutate((data) => editDestination(data, d[1], body)));
+    }
+    if (pathname === '/api/feeds' && req.method === 'GET') {
+      return send(res, 200, listFeeds(await store.load()));
+    }
+    if (pathname === '/api/feeds' && req.method === 'POST') {
+      const body = await readJson(req);
+      return send(res, 201, await mutate((data) => addFeed(data, body)));
+    }
+    const fd = pathname.match(/^\/api\/feeds\/([^/]+)(?:\/(items|save))?$/);
+    if (fd && req.method === 'DELETE' && !fd[2]) {
+      return send(res, 200, await mutate((data) => removeFeed(data, fd[1])));
+    }
+    if (fd && req.method === 'GET' && fd[2] === 'items') {
+      const feed = findFeed(await store.load(), fd[1]);
+      const cached = feedCache.get(feed.url);
+      if (cached && Date.now() - cached.at < 30 * 60_000) return send(res, 200, cached.result);
+      const result = await fetchFeed(feed.url, { ...(feedFetch ? { fetchImpl: feedFetch } : {}), ...(feedLookup ? { lookup: feedLookup } : {}) });
+      feedCache.set(feed.url, { at: Date.now(), result });
+      return send(res, 200, result);
+    }
+    if (fd && req.method === 'POST' && fd[2] === 'save') {
+      const { title, link } = await readJson(req);
+      return send(res, 201, await mutate((data) => {
+        const feed = findFeed(data, fd[1]);
+        const idea = addOwnIdea(data, { text: `Respond to: ${String(title ?? '').trim() || 'a post'}` }, now());
+        let url = null;
+        try { if (new URL(link).protocol === 'https:') url = new URL(link).href; } catch { /* no link */ }
+        idea.source = { label: feed.name, url, private: false };
+        idea.author = 'feed';
+        return idea;
+      }));
     }
     if (pathname === '/api/templates' && req.method === 'GET') {
       return send(res, 200, listTemplates(await store.load()));
