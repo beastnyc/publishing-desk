@@ -223,15 +223,18 @@ function cutTile(cut) {
   const body = cut.text.trim()
     ? el('span', { className: 'pv-text', textContent: kind === 'letter' || kind === 'repo' ? preview(cut.text, 160) : cut.text })
     : el('span', { className: 'pv-text empty', textContent: 'Nothing written yet. Open it to write, pull from Writing Home, or ask Margot.' });
+  const vid = (cut.media ?? []).find(isVideo);
   const frame = {
     square: () => (cut.media?.length
-      ? el('span', { className: 'pv-media square has-img' }, el('img', { src: `/media/${cut.media[0].file}`, alt: cut.media[0].alt || '' }),
+      ? el('span', { className: 'pv-media square has-img' }, thumb(cut.media[0]),
         ...(cut.media.length > 1 ? [el('span', { className: 'pv-count', textContent: `1/${cut.media.length}` })] : []))
       : el('span', { className: 'pv-media square' }, el('span', { textContent: 'No image yet' }))),
-    video: () => el('span', { className: 'pv-media video' }, el('span', { textContent: '▶' })),
+    video: () => (vid
+      ? el('span', { className: 'pv-media video has-video' }, thumb(vid))
+      : el('span', { className: 'pv-media video' }, el('span', { textContent: '▶' }))),
     letter: () => el('span', { className: 'pv-letter' }, el('strong', { textContent: board.week?.anchorTitle || 'Letter' })),
     repo: () => el('span', { className: 'pv-repo', textContent: 'beastnyc / README' }),
-    short: () => (cut.media?.length ? el('span', { className: 'pv-thumbs' }, ...cut.media.map((m) => el('img', { src: `/media/${m.file}`, alt: m.alt || '' }))) : null),
+    short: () => (cut.media?.length ? el('span', { className: 'pv-thumbs' }, ...cut.media.map(thumb)) : null),
     site: () => null,
   }[kind]();
   const link = el('a', { className: `cut pv ${kind} ${cut.status}`, href: `#cut/${cut.id}` },
@@ -248,34 +251,44 @@ function cutTile(cut) {
   return el('li', {}, link);
 }
 
+const isVideo = (m) => String(m?.type ?? '').startsWith('video/');
+// A still for images; a silent, paused frame for videos (the post screen has the real player).
+const thumb = (m) => (isVideo(m)
+  ? el('video', { src: `/media/${m.file}#t=0.1`, muted: true, playsInline: true, preload: 'metadata', title: m.alt || 'Video' })
+  : el('img', { src: `/media/${m.file}`, alt: m.alt || '' }));
+
 function mediaBlock(cut) {
   const list = el('div', { className: 'media-list' }, ...(cut.media ?? []).map((m) => {
     const remove = el('button', { type: 'button', textContent: 'Remove', disabled: cut.status === 'posted' });
     remove.addEventListener('click', () => call('DELETE', `/api/cuts/${cut.id}/media/${encodeURIComponent(m.file)}`));
     return el('figure', { className: 'media-item' },
-      el('img', { src: `/media/${m.file}`, alt: m.alt || '' }),
-      el('figcaption', { textContent: m.alt ? `Alt: ${m.alt}` : 'No alt text' }),
+      isVideo(m)
+        ? el('video', { src: `/media/${m.file}`, controls: true, playsInline: true, preload: 'metadata', title: m.alt || 'Video' })
+        : el('img', { src: `/media/${m.file}`, alt: m.alt || '' }),
+      el('figcaption', { textContent: m.alt ? `${isVideo(m) ? 'Caption' : 'Alt'}: ${m.alt}` : (isVideo(m) ? 'No description' : 'No alt text') }),
       ...(cut.status === 'posted' ? [] : [remove]));
   }));
-  if (cut.status === 'posted' || (cut.media ?? []).length >= 4) return list;
-  const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' });
-  file.setAttribute('aria-label', 'Add an image');
-  const alt = el('input', { placeholder: 'Describe the image (alt text)', autocomplete: 'off' });
+  const items = cut.media ?? [];
+  if (cut.status === 'posted' || items.length >= 4 || items.some(isVideo)) return list;
+  const file = el('input', { type: 'file', accept: items.length ? 'image/png,image/jpeg,image/webp,image/gif' : 'image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime' });
+  file.setAttribute('aria-label', items.length ? 'Add an image' : 'Add an image or video');
+  const alt = el('input', { placeholder: 'Describe it (alt text)', autocomplete: 'off' });
   alt.setAttribute('aria-label', 'Alt text');
-  const add = el('button', { type: 'button', textContent: 'Add image' });
+  const label = items.length ? 'Add image' : 'Add image or video';
+  const add = el('button', { type: 'button', textContent: label });
   add.addEventListener('click', async () => {
     const f = file.files[0];
-    if (!f) return showError('Choose an image first');
+    if (!f) return showError('Choose an image or video first');
     showError('');
-    add.disabled = true; add.textContent = 'Adding…';
+    add.disabled = true; add.textContent = f.type.startsWith('video/') ? 'Uploading video…' : 'Adding…';
     const res = await fetch(`/api/cuts/${cut.id}/media?alt=${encodeURIComponent(alt.value)}`, { method: 'POST', headers: { 'content-type': f.type || 'application/octet-stream' }, body: f });
     const json = await res.json();
-    if (!res.ok) { showError(json.error); add.disabled = false; add.textContent = 'Add image'; return; }
+    if (!res.ok) { showError(json.error); add.disabled = false; add.textContent = label; return; }
     board.cuts = board.cuts.map((c) => (c.id === json.id ? json : c));
     render();
   });
   return el('div', { className: 'media-block' }, list, el('div', { className: 'posted-row media-add' }, file, alt, add),
-    el('p', { className: 'hint', textContent: 'Changing images after approving sends the post back to draft, so your yes always covers the images too.' }));
+    el('p', { className: 'hint', textContent: 'Up to 4 images, or one video (MP4 or MOV, up to 250 MB). Changing them after approving sends the post back to draft, so your yes always covers them too.' }));
 }
 
 const toLocalInput = (iso) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
