@@ -23,6 +23,7 @@ A channel posts on its own only when its sign-in is set in the launchd plist's `
 
 | Channel | Variables |
 |---|---|
+| Threads | `THREADS_PUBLISH_TOKEN`: a long-lived token from a Meta developer app with you as its Threads tester, with `threads_basic` and `threads_content_publish`. Long-lived tokens last 60 days, so refresh it before then |
 | Bluesky | `BLUESKY_HANDLE` (e.g. `biancaeast.com`), `BLUESKY_APP_PASSWORD` (Bluesky → Settings → Privacy and security → App passwords) |
 
 Every other channel keeps working by hand: Copy, then paste the posted link.
