@@ -5,7 +5,7 @@ import { createStore } from './store.js';
 import { importIntoCut, setAnchor, writingHomeClient } from './writing-home.js';
 import { addIdea, keyMatches, listIdeas, setIdeaStatus, useIdea } from './ideas.js';
 import { checkFor, saveCheck, saveMonthly } from './check.js';
-import { approveCut, editCut, markPosted, skipCut } from './cuts.js';
+import { approveCut, editCut, markPosted, scheduleCut, skipCut } from './cuts.js';
 import { addDestination, destinationsOf, editDestination } from './destinations.js';
 import { addCutToWeek, boardFor, createWeek, InputError, isIsoDay, localDay, mondayOf } from './weeks.js';
 
@@ -123,7 +123,7 @@ export function createServer({
       const body = await readJson(req);
       return send(res, 200, await mutate((data) => saveMonthly(data, mo[1], body)));
     }
-    const c = pathname.match(/^\/api\/cuts\/([^/]+)(?:\/(approve|posted|skip))?$/);
+    const c = pathname.match(/^\/api\/cuts\/([^/]+)(?:\/(approve|posted|skip|schedule))?$/);
     if (c) {
       const [, id, action] = c;
       if (req.method === 'PATCH' && !action) {
@@ -139,6 +139,10 @@ export function createServer({
       }
       if (req.method === 'POST' && action === 'skip') {
         return send(res, 200, await mutate((data) => skipCut(data, id)));
+      }
+      if (req.method === 'POST' && action === 'schedule') {
+        const body = await readJson(req);
+        return send(res, 200, await mutate((data) => scheduleCut(data, id, body, now())));
       }
     }
     const m = pathname.match(/^\/api\/weeks\/([^/]+)$/);

@@ -18,6 +18,7 @@ export function editCut(data, id, { text } = {}) {
   cut.status = 'draft';
   cut.approvedFingerprint = null;
   cut.approvedAt = null;
+  cut.scheduledAt = null;
   return cut;
 }
 
@@ -51,5 +52,20 @@ export function skipCut(data, id) {
   cut.status = 'skipped';
   cut.approvedFingerprint = null;
   cut.approvedAt = null;
+  cut.scheduledAt = null;
+  return cut;
+}
+
+// Pick when an approved post goes out. null takes it off the calendar.
+export function scheduleCut(data, id, { at } = {}, now) {
+  const cut = find(data, id);
+  if (cut.status !== 'approved' || cut.approvedFingerprint !== fingerprint(cut.text)) {
+    throw new InputError(409, 'Approve this exact text before scheduling it');
+  }
+  if (at === null) { cut.scheduledAt = null; return cut; }
+  const when = typeof at === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(at) ? new Date(at) : null;
+  if (!when || Number.isNaN(when.getTime())) throw new InputError(400, 'at must be a date and time, like 2027-01-07T14:00:00Z');
+  if (when <= now) throw new InputError(400, 'Pick a time in the future');
+  cut.scheduledAt = when.toISOString();
   return cut;
 }
