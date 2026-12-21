@@ -1,4 +1,4 @@
-import { parseRoute, weekHref, weekSummary } from './route.js';
+import { parseRoute, weekHref, weekSummary, queueTabs, previewKind, preview, PREVIEW_LIMITS } from './route.js';
 
 const $ = (id) => document.getElementById(id);
 const nameOf = (id) => board?.destinations?.find((d) => d.id === id)?.name ?? id;
@@ -73,7 +73,7 @@ function render() {
   $('new-week').hidden = Boolean(board.week);
   $('anchor').replaceChildren();
   $('pillar-chip').hidden = !board.week;
-  $('cuts-label').hidden = !board.week;
+  $('queue-tabs').hidden = !board.week;
   if (board.week) {
     $('pillar-chip').textContent = board.week.pillar;
     const sum = weekSummary(board.cuts);
@@ -87,7 +87,7 @@ function render() {
       bar,
     );
   }
-  $('cuts').replaceChildren(...board.cuts.map(cutTile));
+  renderQueue();
   renderAddSite();
   renderSites();
   renderWeekIdeas();
@@ -160,13 +160,47 @@ async function call(method, path, body) {
   return json;
 }
 
+let tab = 'draft';
+function renderQueue() {
+  const tabs = queueTabs(board.cuts);
+  // Open on the first tab with something in it, unless you picked one.
+  if (!tabs.find((t) => t.key === tab)?.count && !tabPicked) tab = tabs.find((t) => t.count)?.key ?? 'draft';
+  $('queue-tabs').replaceChildren(...tabs.map((t) => {
+    const b = el('button', { type: 'button', role: 'tab' }, t.label, el('b', { textContent: String(t.count) }));
+    b.setAttribute('aria-selected', String(t.key === tab));
+    b.addEventListener('click', () => { tab = t.key; tabPicked = true; renderQueue(); });
+    return b;
+  }));
+  const shown = board.cuts.filter((c) => c.status === tab);
+  $('cuts').replaceChildren(...(shown.length ? shown.map(cutTile)
+    : [el('li', { className: 'hint empty-tab', textContent: `Nothing ${tabs.find((t) => t.key === tab).label.toLowerCase()} this week.` })]));
+}
+let tabPicked = false;
+
 function cutTile(cut) {
-  const link = el('a', { className: `cut tile ${cut.status}`, href: `#cut/${cut.id}` },
-    el('span', { className: 'tile-top' },
-      el('strong', { textContent: nameOf(cut.platform) }),
-      el('span', { className: 'status', textContent: STATUS[cut.status] ?? cut.status })),
-    el('span', { className: 'format', textContent: cut.format }),
-    ...(cut.draftedBy === 'margot' ? [el('span', { className: 'by-margot', textContent: 'Drafted by Margot' })] : []),
+  const kind = previewKind(cut.platform);
+  const limit = PREVIEW_LIMITS[cut.platform];
+  const over = limit && [...cut.text].length > limit;
+  const name = nameOf(cut.platform);
+  const body = cut.text.trim()
+    ? el('span', { className: 'pv-text', textContent: kind === 'letter' || kind === 'repo' ? preview(cut.text, 160) : cut.text })
+    : el('span', { className: 'pv-text empty', textContent: 'Nothing written yet. Open it to write, pull from Writing Home, or ask Margot.' });
+  const frame = {
+    square: () => el('span', { className: 'pv-media square' }, el('span', { textContent: 'Image goes here' })),
+    video: () => el('span', { className: 'pv-media video' }, el('span', { textContent: '▶' })),
+    letter: () => el('span', { className: 'pv-letter' }, el('strong', { textContent: board.week?.anchorTitle || 'Letter' })),
+    repo: () => el('span', { className: 'pv-repo', textContent: 'beastnyc / README' }),
+    short: () => null, site: () => null,
+  }[kind]();
+  const link = el('a', { className: `cut pv ${kind} ${cut.status}`, href: `#cut/${cut.id}` },
+    el('span', { className: 'pv-head' },
+      el('span', { className: `pv-icon ${cut.platform}`, textContent: name.slice(0, 1) }),
+      el('span', { className: 'pv-who' }, el('strong', { textContent: name }), el('span', { className: 'format', textContent: cut.format })),
+      el('span', { className: 'status', textContent: (STATUS[cut.status] ?? cut.status) + (cut.draftedBy === 'margot' ? ' · by Margot' : '') })),
+    ...(frame ? [frame] : []),
+    body,
+    ...(over ? [el('span', { className: 'warn', textContent: `${[...cut.text].length} of ${limit} characters: too long for ${name}` })] : []),
+    ...(cut.status === 'posted' && cut.postedUrl ? [el('span', { className: 'meta', textContent: 'Live: ' + cut.postedUrl })] : []),
   );
   return el('li', {}, link);
 }
