@@ -28,11 +28,11 @@ export function linkFacets(text) {
 }
 
 export function blueskyAdapter({ service = 'https://bsky.social', handle, appPassword, now = () => new Date(), fetchImpl = fetch }) {
-  async function call(path, { body, token, method = body ? 'POST' : 'GET' } = {}) {
+  async function call(path, { body, raw, type, token, method = body || raw ? 'POST' : 'GET' } = {}) {
     const res = await fetchImpl(`${service}/xrpc/${path}`, {
       method,
-      headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
+      headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(raw ? { 'content-type': type } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: raw ?? (body ? JSON.stringify(body) : undefined),
       signal: AbortSignal.timeout(20_000),
     });
     const json = await res.json().catch(() => ({}));
@@ -40,7 +40,7 @@ export function blueskyAdapter({ service = 'https://bsky.social', handle, appPas
   }
 
   return {
-    async publish({ text, key }) {
+    async publish({ text, key, media = [] }) {
       const length = graphemes(text);
       if (length > 300) throw new Error(`${length} characters; Bluesky allows 300`);
       const session = await call('com.atproto.server.createSession', { body: { identifier: handle, password: appPassword } });
@@ -52,11 +52,18 @@ export function blueskyAdapter({ service = 'https://bsky.social', handle, appPas
       const existing = await call(`com.atproto.repo.getRecord?${q}`, { token });
       if (existing.ok) return { url };
       const facets = linkFacets(text);
+      const images = [];
+      for (const m of media.slice(0, 4)) {
+        if (!m.bytes) throw new Error(`The image ${m.file ?? ''} is missing on the Mini`);
+        const up = await call('com.atproto.repo.uploadBlob', { raw: m.bytes, type: m.type, token });
+        if (!up.ok) throw new Error(`Bluesky refused an image: ${up.json.message || up.json.error || up.status}`);
+        images.push({ alt: m.alt || '', image: up.json.blob });
+      }
       const created = await call('com.atproto.repo.createRecord', {
         token,
         body: {
           repo: did, collection: 'app.bsky.feed.post', rkey: key,
-          record: { $type: 'app.bsky.feed.post', text, createdAt: now().toISOString(), langs: ['en'], ...(facets.length ? { facets } : {}) },
+          record: { $type: 'app.bsky.feed.post', text, createdAt: now().toISOString(), langs: ['en'], ...(facets.length ? { facets } : {}), ...(images.length ? { embed: { $type: 'app.bsky.embed.images', images } } : {}) },
         },
       });
       if (!created.ok) throw new Error(`Bluesky refused the post: ${created.json.message || created.json.error || created.status}`);

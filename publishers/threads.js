@@ -15,7 +15,8 @@ export function threadsAdapter({ base = 'https://graph.threads.net/v1.0', token,
   }
 
   return {
-    async publish({ text }) {
+    async publish({ text, media = [] }) {
+      if (media.length) throw new Error('Threads can only post images from a public web address, which isn\'t set up yet. Post this one yourself, or remove the image.');
       const length = graphemes(text);
       if (length > 500) throw new Error(`${length} characters; Threads allows 500`);
       const recent = await call('GET', 'me/threads', { fields: 'id,text,permalink', limit: '10' });

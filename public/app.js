@@ -224,11 +224,15 @@ function cutTile(cut) {
     ? el('span', { className: 'pv-text', textContent: kind === 'letter' || kind === 'repo' ? preview(cut.text, 160) : cut.text })
     : el('span', { className: 'pv-text empty', textContent: 'Nothing written yet. Open it to write, pull from Writing Home, or ask Margot.' });
   const frame = {
-    square: () => el('span', { className: 'pv-media square' }, el('span', { textContent: 'Image goes here' })),
+    square: () => (cut.media?.length
+      ? el('span', { className: 'pv-media square has-img' }, el('img', { src: `/media/${cut.media[0].file}`, alt: cut.media[0].alt || '' }),
+        ...(cut.media.length > 1 ? [el('span', { className: 'pv-count', textContent: `1/${cut.media.length}` })] : []))
+      : el('span', { className: 'pv-media square' }, el('span', { textContent: 'No image yet' }))),
     video: () => el('span', { className: 'pv-media video' }, el('span', { textContent: '▶' })),
     letter: () => el('span', { className: 'pv-letter' }, el('strong', { textContent: board.week?.anchorTitle || 'Letter' })),
     repo: () => el('span', { className: 'pv-repo', textContent: 'beastnyc / README' }),
-    short: () => null, site: () => null,
+    short: () => (cut.media?.length ? el('span', { className: 'pv-thumbs' }, ...cut.media.map((m) => el('img', { src: `/media/${m.file}`, alt: m.alt || '' }))) : null),
+    site: () => null,
   }[kind]();
   const link = el('a', { className: `cut pv ${kind} ${cut.status}`, href: `#cut/${cut.id}` },
     el('span', { className: 'pv-head' },
@@ -242,6 +246,36 @@ function cutTile(cut) {
     ...(cut.status === 'posted' && cut.postedUrl ? [el('span', { className: 'meta', textContent: 'Live: ' + cut.postedUrl })] : []),
   );
   return el('li', {}, link);
+}
+
+function mediaBlock(cut) {
+  const list = el('div', { className: 'media-list' }, ...(cut.media ?? []).map((m) => {
+    const remove = el('button', { type: 'button', textContent: 'Remove', disabled: cut.status === 'posted' });
+    remove.addEventListener('click', () => call('DELETE', `/api/cuts/${cut.id}/media/${encodeURIComponent(m.file)}`));
+    return el('figure', { className: 'media-item' },
+      el('img', { src: `/media/${m.file}`, alt: m.alt || '' }),
+      el('figcaption', { textContent: m.alt ? `Alt: ${m.alt}` : 'No alt text' }),
+      ...(cut.status === 'posted' ? [] : [remove]));
+  }));
+  if (cut.status === 'posted' || (cut.media ?? []).length >= 4) return list;
+  const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' });
+  file.setAttribute('aria-label', 'Add an image');
+  const alt = el('input', { placeholder: 'Describe the image (alt text)', autocomplete: 'off' });
+  alt.setAttribute('aria-label', 'Alt text');
+  const add = el('button', { type: 'button', textContent: 'Add image' });
+  add.addEventListener('click', async () => {
+    const f = file.files[0];
+    if (!f) return showError('Choose an image first');
+    showError('');
+    add.disabled = true; add.textContent = 'Adding…';
+    const res = await fetch(`/api/cuts/${cut.id}/media?alt=${encodeURIComponent(alt.value)}`, { method: 'POST', headers: { 'content-type': f.type || 'application/octet-stream' }, body: f });
+    const json = await res.json();
+    if (!res.ok) { showError(json.error); add.disabled = false; add.textContent = 'Add image'; return; }
+    board.cuts = board.cuts.map((c) => (c.id === json.id ? json : c));
+    render();
+  });
+  return el('div', { className: 'media-block' }, list, el('div', { className: 'posted-row media-add' }, file, alt, add),
+    el('p', { className: 'hint', textContent: 'Changing images after approving sends the post back to draft, so your yes always covers the images too.' }));
 }
 
 const toLocalInput = (iso) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
@@ -275,7 +309,7 @@ function cutDetail(cut) {
   }
 
   if (cut.status !== 'posted') actions.append(pullButton(cut));
-  const body = el('div', { className: 'cut-body' }, text, actions);
+  const body = el('div', { className: 'cut-body' }, mediaBlock(cut), text, actions);
   if (cut.status === 'approved') {
     const when = el('input', { type: 'datetime-local', value: cut.scheduledAt ? toLocalInput(cut.scheduledAt) : '' });
     when.setAttribute('aria-label', 'When to post');

@@ -86,3 +86,26 @@ test('record keys are 13-character sortable ids', () => {
   assert.match(a, /^[234567a-z]{13}$/);
   assert.ok(a < b);
 });
+
+test('images are uploaded as blobs and attached with their alt text', async () => {
+  const blobs = [];
+  const server = http.createServer(async (req, res) => {
+    const chunks = []; for await (const c of req) chunks.push(c);
+    const raw = Buffer.concat(chunks);
+    res.setHeader('content-type', 'application/json');
+    if (req.url.endsWith('createSession')) return res.end(JSON.stringify({ accessJwt: 'j', did: 'did:plc:abc', handle: 'biancaeast.com' }));
+    if (req.url.includes('getRecord')) { res.statusCode = 400; return res.end('{"error":"RecordNotFound"}'); }
+    if (req.url.endsWith('uploadBlob')) { blobs.push({ type: req.headers['content-type'], size: raw.length }); return res.end(JSON.stringify({ blob: { $type: 'blob', ref: { $link: 'bafkimg' }, mimeType: req.headers['content-type'], size: raw.length } })); }
+    if (req.url.endsWith('createRecord')) { blobs.record = JSON.parse(raw).record; return res.end('{"uri":"at://x"}'); }
+    res.statusCode = 404; res.end('{}');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const a = blueskyAdapter({ service: `http://127.0.0.1:${server.address().port}`, handle: 'biancaeast.com', appPassword: 'p', now: NOW });
+    await a.publish({ text: 'Look.', key: 'K', media: [{ type: 'image/png', alt: 'Desk', bytes: Buffer.from([1, 2, 3]) }] });
+    assert.deepEqual(blobs[0], { type: 'image/png', size: 3 });
+    assert.equal(blobs.record.embed.$type, 'app.bsky.embed.images');
+    assert.equal(blobs.record.embed.images[0].alt, 'Desk');
+    assert.equal(blobs.record.embed.images[0].image.ref.$link, 'bafkimg');
+  } finally { await new Promise((r) => server.close(r)); }
+});
