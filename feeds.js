@@ -44,6 +44,13 @@ const tag = (xml, name) => { const m = xml.match(new RegExp(`<${name}(?:\\s[^>]*
 const httpsOnly = (s) => { try { const u = new URL(s.trim()); return u.protocol === 'https:' ? u.href : null; } catch { return null; } };
 const isoOrNull = (s) => { const d = new Date(s.trim()); return s && !Number.isNaN(d.getTime()) ? d.toISOString() : null; };
 
+// No title (Bluesky posts): the start of the text, cut at a word, with an ellipsis.
+function shorten(text, max) {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  return cut.slice(0, cut.lastIndexOf(' ') > 0 ? cut.lastIndexOf(' ') : max).replace(/[,;:.\s]+$/, '') + '…';
+}
+
 export function parseFeed(xml) {
   const text = String(xml);
   const blocks = [...text.matchAll(/<(item|entry)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi)].slice(0, 30);
@@ -52,7 +59,8 @@ export function parseFeed(xml) {
     const atomLink = b.match(/<link\b[^>]*rel=["']alternate["'][^>]*href=["']([^"']+)["']/i) ?? b.match(/<link\b[^>]*href=["']([^"']+)["']/i);
     const link = httpsOnly(decode(atomLink ? atomLink[1] : tag(b, 'link')));
     const summary = plain(tag(b, 'description') || tag(b, 'summary') || tag(b, 'content')).slice(0, 280);
-    return { title: plain(tag(b, 'title')).slice(0, 200), link, date: isoOrNull(tag(b, 'pubDate') || tag(b, 'updated') || tag(b, 'published')), summary };
+    const title = plain(tag(b, 'title')).slice(0, 200) || shorten(summary, 100);
+    return { title, link, date: isoOrNull(tag(b, 'pubDate') || tag(b, 'updated') || tag(b, 'published')), summary };
   });
   return { title: plain(tag(head, 'title')).slice(0, 120), items };
 }
