@@ -90,3 +90,9 @@ test('Create has a Feeds tab', async () => {
   assert.match(html, /id="feed-list"/);
   assert.match(html, /<form id="new-feed"/);
 });
+
+test('posts with no title (Bluesky RSS) use the start of their text as the title', () => {
+  const r = parseFeed('<rss><channel><item><link>https://bsky.app/profile/x/post/1</link><description>Shipping a tiny thing today. It took three weeks of evenings and one very patient cat, and I learned a lot about patience along the way.</description></item></channel></rss>');
+  assert.equal(r.items[0].title, 'Shipping a tiny thing today. It took three weeks of evenings and one very patient cat, and I…');
+  assert.ok(r.items[0].title.length <= 101);
+});
