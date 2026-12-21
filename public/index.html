@@ -72,8 +72,22 @@
         <div id="publish-list"></div>
       </div>
       <div id="calendar-view">
+        <div class="cal-bar">
+          <div id="range" class="seg" role="group" aria-label="Calendar range">
+            <button type="button" data-range="week" aria-pressed="true">Week</button>
+            <button type="button" data-range="month" aria-pressed="false">Month</button>
+          </div>
+          <div id="month-nav" class="month-nav" hidden>
+            <button type="button" id="month-prev" aria-label="Previous month">‹</button>
+            <span id="month-label"></span>
+            <button type="button" id="month-next" aria-label="Next month">›</button>
+          </div>
+          <p class="hint cal-tip">Drag an approved post onto a day to schedule it.</p>
+        </div>
+        <div id="no-date" class="no-date" aria-label="No date"></div>
         <div id="unscheduled" hidden></div>
         <div id="calendar" class="calendar" hidden></div>
+        <div id="month" class="month" hidden></div>
       </div>
       <div id="queue-view" hidden>
         <div id="queue-tabs" class="tabs" role="tablist" aria-label="Where posts stand"></div>

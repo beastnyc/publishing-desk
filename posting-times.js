@@ -81,3 +81,15 @@ export function nextFreeSlot(data, channel, from) {
   if (!free) throw new InputError(409, 'Every posting time in the next while is taken; add more posting times');
   return free.at;
 }
+
+// Dragging a post onto a day: keep its time of day if it had one, else the channel's
+// first posting time that day, else 9:00 AM. Times are New York wall-clock.
+export function timeForDay(data, cut, day) {
+  if (cut.scheduledAt) {
+    const hhmm = new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(cut.scheduledAt));
+    return zonedTime(day, hhmm);
+  }
+  const weekday = DAYS[new Date(`${day}T12:00:00Z`).getUTCDay()];
+  const first = postingTimesOf(data)[cut.platform]?.[weekday]?.[0];
+  return zonedTime(day, first ?? '09:00');
+}

@@ -156,3 +156,35 @@ export function composerChecks(text, channels) {
     return { channel, count, limit, over: limit !== null && count > limit };
   });
 }
+
+// ---- Month calendar ----
+const whenPosted = (c) => (c.status === 'posted' ? c.postedAt : c.scheduledAt);
+export function monthGrid(month, cuts) {
+  const first = new Date(`${month}-01T12:00:00Z`);
+  const back = (first.getUTCDay() + 6) % 7; // days since Monday
+  const start = new Date(first.getTime() - back * 86_400_000);
+  const weeks = [];
+  for (let w = 0; w < 6; w++) {
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const date = new Date(start.getTime() + (w * 7 + i) * 86_400_000).toISOString().slice(0, 10);
+      return { date, day: Number(date.slice(8)), inMonth: date.startsWith(month), cuts: [] };
+    });
+    if (w > 0 && !days[0].inMonth) break;
+    weeks.push(days);
+  }
+  const byDate = new Map(weeks.flat().map((d) => [d.date, d]));
+  for (const c of cuts) {
+    const at = c.status !== 'skipped' && whenPosted(c);
+    const day = at && byDate.get(dayOf(at));
+    if (day) day.cuts.push({ ...c, time: timeOf(at).replace(/\u202f/g, ' ') });
+  }
+  for (const d of byDate.values()) d.cuts.sort((a, b) => whenPosted(a).localeCompare(whenPosted(b)));
+  const label = first.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  return { label, weeks };
+}
+
+export function shiftMonth(month, n) {
+  const d = new Date(`${month}-15T12:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return d.toISOString().slice(0, 7);
+}
