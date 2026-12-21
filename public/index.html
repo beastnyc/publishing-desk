@@ -3,31 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#fff7f1" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1c1a22" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#161618">
   <title>Publishing Desk</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <div class="shell">
+  <svg id="icons" hidden>
+    <symbol id="i-publish" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+    <symbol id="i-create" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></symbol>
+    <symbol id="i-insights" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  </svg>
   <aside id="sidebar">
     <p class="brand">Publishing Desk</p>
-    <a id="new-post" class="new-post" href="#week">+ New post</a>
-    <p class="grp">This week</p>
-    <nav class="views" aria-label="This week"><a href="#week" data-view="week">All channels</a></nav>
+    <nav class="views" aria-label="Areas">
+      <a href="#week" data-view="week"><svg class="i"><use href="#i-publish"/></svg>Publish</a>
+      <a href="#ideas" data-view="ideas"><svg class="i"><use href="#i-create"/></svg>Create <span id="ideas-count"></span></a>
+      <a href="#check" data-view="check"><svg class="i"><use href="#i-insights"/></svg>Insights</a>
+    </nav>
+    <p class="grp">Channels</p>
     <nav id="channel-list" class="channels" aria-label="This week's channels"></nav>
-    <p class="grp">Planning</p>
-    <nav class="views" aria-label="Screens">
-      <a href="#ideas" data-view="ideas">Ideas <span id="ideas-count"></span></a>
-      <a href="#check" data-view="check">Friday check</a>
-      <a href="#sites" data-view="sites">Sites</a>
+    <nav class="views bottom" aria-label="Settings">
+      <a href="#sites" data-view="sites"><svg class="i"><use href="#i-settings"/></svg>Settings</a>
     </nav>
   </aside>
   <main>
     <p id="error" role="alert" hidden></p>
 
     <section id="view-week" data-view="week">
+      <header class="page-head">
+        <span class="icon"><svg class="i"><use href="#i-publish"/></svg></span>
+        <h1>Publish</h1>
+        <span class="spacer"></span>
+        <a id="new-post" class="btn primary" href="#week"><svg class="i"><use href="#i-plus"/></svg>New post</a>
+      </header>
       <header class="week-top">
         <span id="pillar-chip" class="pillar" hidden></span>
         <nav class="week-nav">

@@ -45,11 +45,10 @@ function show() {
   window.scrollTo(0, 0);
 }
 
-const DOT = { draft: 'var(--line)', approved: 'var(--margot-strong)', posted: 'var(--mochi-strong)', skipped: 'transparent' };
 function renderChannels() {
   $('channel-list').replaceChildren(...board.cuts.map((c) => {
     const a = el('a', { href: `#cut/${c.id}`, className: route.view === 'cut' && route.cutId === c.id ? 'on' : '' },
-      el('span', { className: 'dot', style: `background:${DOT[c.status] ?? 'var(--line)'}` }),
+      el('span', { className: `dot ${c.platform}` }),
       el('span', { textContent: nameOf(c.platform) }),
       el('span', { className: 'n', textContent: tabOf(c) === 'scheduled' ? 'Scheduled' : (STATUS[c.status] ?? c.status) }));
     a.dataset.status = c.status;

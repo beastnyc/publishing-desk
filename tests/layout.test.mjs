@@ -6,15 +6,18 @@ import { parseRoute, weekHref, weekSummary } from '../public/route.js';
 
 const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
 
-test('sidebar with one link per screen, like Mochi', () => {
+test('sidebar: Publish, Create, Insights, then channels, Settings at the bottom', () => {
   assert.match(html, /<aside id="sidebar"/);
-  for (const view of ['week', 'ideas', 'check', 'sites']) {
-    assert.match(html, new RegExp(`<a href="#${view}"[^>]*data-view="${view}"`), `missing ${view} link`);
+  const links = [['week', 'Publish', 'publish'], ['ideas', 'Create', 'create'], ['check', 'Insights', 'insights'], ['sites', 'Settings', 'settings']];
+  for (const [view, label, icon] of links) {
+    assert.match(html, new RegExp(`<a href="#${view}"[^>]*data-view="${view}"[^>]*><svg class="i"><use href="#i-${icon}"/></svg>${label}`), `missing ${label} link`);
     assert.match(html, new RegExp(`<section id="view-${view}"[^>]*data-view="${view}"`), `missing ${view} screen`);
   }
+  assert.ok(html.indexOf('>Publish') < html.indexOf('>Create') && html.indexOf('>Create') < html.indexOf('>Insights'), 'Publish, Create, Insights in that order');
+  assert.ok(html.indexOf('id="channel-list"') < html.indexOf('>Settings'), 'Settings sits below the channels');
   assert.match(html, /<section id="view-cut"[^>]*data-view="cut"/);
-  assert.match(html, /<nav id="channel-list"/, 'channels of this week listed in the sidebar, like Buffer');
-  assert.match(html, /<a id="new-post"/, 'a New post button in the sidebar');
+  assert.match(html, /<nav id="channel-list"/, 'channels listed in the sidebar');
+  assert.match(html, /<a id="new-post"[^>]*class="btn primary"/, 'a New post button in the page header');
 });
 
 test('nothing is hidden in folds any more', () => {

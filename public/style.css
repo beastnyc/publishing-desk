@@ -1,26 +1,23 @@
-/* Publishing Desk, in the look of Bianca's Mochi app (margot-mochi-chat/web):
-   cream page, white bordered cards, plum ink, Mochi pink and Margot lavender, system font. */
+/* Publishing Desk: dark and quiet, in the shape of Buffer. Thin line icons, small colored
+   dots for channels, lavender as the one accent. System font. */
 [hidden] { display: none !important; }
 :root {
-  color-scheme: light dark;
-  --bg: #fff7f1;  --surface: #ffffff;  --ink: #2b2733;  --muted: #8a8394;  --line: #f0e4dc;
-  --me: #3d3a4b;  --me-ink: #ffffff;
-  --mochi: #ffe1e6;  --mochi-strong: #f08ca0;
-  --margot: #ebe5ff; --margot-strong: #8f7ae6;
+  color-scheme: dark;
+  --bg: #161618; --panel: #1d1d20; --card: #222226; --line: #2c2c31;
+  --ink: #ececef; --muted: #8d8d96; --dim: #5f5f68;
+  --accent: #b9a8ff; --accent-bg: #2a2540; --pink: #f3a6b8; --ok: #8fd19e;
+  /* older names, pointed at the dark palette so every screen follows */
+  --surface: var(--card); --me: var(--accent); --me-ink: #17142a;
+  --mochi: #3a2630; --mochi-strong: var(--pink);
+  --margot: var(--accent-bg); --margot-strong: var(--accent);
   --danger: #e5484d;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1c1a22; --surface: #26232e; --ink: #f2eef7; --muted: #a39bb0; --line: #34303d;
-    --me: #e9e4f2; --me-ink: #1c1a22; --mochi: #4a2d36; --margot: #352f52;
-  }
 }
 * { box-sizing: border-box; }
 html { background: var(--bg); }
 body {
   margin: 0 auto; max-width: 46rem; padding: 0 16px 48px;
   background: var(--bg); color: var(--ink);
-  font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -169,8 +166,6 @@ body { max-width: none; padding: 0; }
 }
 #sidebar nav a:hover { background: var(--surface); }
 #sidebar nav a.on { background: var(--mochi); }
-#sidebar .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; border: 1.5px solid var(--muted); }
-#sidebar a[data-status="approved"] .dot, #sidebar a[data-status="posted"] .dot { border-color: transparent; }
 #sidebar .n { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--muted); }
 #ideas-count:not(:empty) { margin-left: auto; }
 
@@ -303,3 +298,51 @@ a.pv.skipped { opacity: .6; }
 .pv-media.has-video video, .pv-media.has-img video { width: 100%; height: 100%; object-fit: cover; }
 .pv-thumbs video { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; }
 .note-ok { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: var(--margot); color: var(--ink); font-size: 14px; }
+
+/* ---- Dark shell (redesign slice 1) ---- */
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--muted); }
+.dot.instagram { background: #e1306c; }
+.dot.threads { background: #e7e7ea; }
+.dot.bluesky { background: #3b8cff; }
+.dot.tiktok { background: #4fe3dd; }
+.dot.substack { background: #ff7a33; }
+.dot.github { background: #8d8d96; }
+.dot.margot { background: var(--accent); }
+#sidebar { background: #141416; padding: 16px 10px; display: flex; flex-direction: column; }
+#sidebar .brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 650; padding: 2px 10px 14px; }
+#sidebar .brand::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: linear-gradient(135deg, var(--pink), var(--accent)); }
+#sidebar nav a { font-weight: 500; color: #b4b4bc; padding: 7px 10px; border-radius: 8px; }
+#sidebar nav a:hover { background: var(--panel); color: var(--ink); }
+#sidebar nav a.on { background: #232327; color: var(--ink); }
+.grp { color: var(--dim); font-weight: 600; letter-spacing: .04em; padding: 14px 10px 4px; }
+#sidebar .bottom { margin-top: auto; }
+#sidebar #channel-list .dot { width: 7px; height: 7px; border: 0; }
+#sidebar a[data-status="skipped"] { opacity: .5; }
+.page-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.page-head h1 { font-size: 21px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+.page-head .icon { width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 9px; display: grid; place-items: center; color: #cfcfd6; }
+.page-head .spacer { margin-left: auto; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 9px; color: #d6d6dc; font-weight: 500; text-decoration: none; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #17142a; font-weight: 600; }
+button { border-radius: 9px; padding: 8px 12px; font-weight: 500; }
+button:hover { background: var(--panel); }
+button.primary, button[type="submit"] { color: #17142a; }
+#new-week button.primary { color: #17142a; }
+input, select, textarea { font-size: 14px; border-radius: 9px; background: #19191c; }
+.cut, .site, .idea, a.pv, a.tile, .cut.detail, #new-week, .day { border-radius: 10px; background: var(--card); }
+.tabs { background: transparent; border-radius: 9px; }
+.tabs button[aria-selected="true"] { background: var(--accent-bg); color: var(--accent); box-shadow: none; }
+.tabs button b { background: #26262b; color: #a4a4ad; }
+.pv-icon { width: 8px; height: 8px; border-radius: 50%; font-size: 0; color: transparent; }
+.chip-post .pv-icon { width: 7px; height: 7px; margin-top: 5px; }
+.chip-post { grid-template-columns: 10px minmax(0, 1fr); }
+.warn { background: #3a2630; color: #f6d3dc; }
+.note-ok { background: var(--accent-bg); color: #ddd6ff; }
+.pv-media { background: repeating-linear-gradient(45deg, #26262b, #26262b 10px, #1d1d20 10px, #1d1d20 20px); }
+.pv-icon.instagram { background: #e1306c; }
+.pv-icon.threads { background: #e7e7ea; }
+.pv-icon.bluesky { background: #3b8cff; }
+.pv-icon.tiktok { background: #4fe3dd; }
+.pv-icon.substack { background: #ff7a33; }
+.pv-icon.github { background: #8d8d96; }
