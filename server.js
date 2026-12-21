@@ -7,6 +7,8 @@ import { addIdea, keyMatches, listIdeas, setIdeaStatus, useIdea } from './ideas.
 import { checkFor, saveCheck, saveMonthly } from './check.js';
 import { approveCut, editCut, markPosted, scheduleCut, skipCut } from './cuts.js';
 import { addDestination, destinationsOf, editDestination } from './destinations.js';
+import { createPublisher } from './publisher.js';
+import { adaptersFromEnv } from './publishers/index.js';
 import { addCutToWeek, boardFor, createWeek, InputError, isIsoDay, localDay, mondayOf } from './weeks.js';
 
 const PUBLIC = new URL('./public/', import.meta.url);
@@ -35,6 +37,7 @@ export function createServer({
   now = () => new Date(),
   ideasKey = process.env.PUBLISHING_DESK_IDEAS_KEY ?? '',
   writingHomeUrl = process.env.WRITING_HOME_URL ?? 'http://127.0.0.1:5193',
+  adapters = adaptersFromEnv(process.env),
 } = {}) {
   const wh = writingHomeClient(writingHomeUrl);
   // One write at a time, so two quick taps can't overwrite each other.
@@ -49,11 +52,12 @@ export function createServer({
     queue = run.catch(() => {});
     return run;
   };
+  const publisher = createPublisher({ mutate, now, adapters });
 
   async function api(req, res, pathname) {
     if (req.method === 'POST' && pathname === '/api/weeks') {
       const body = await readJson(req);
-      return send(res, 201, await mutate((data) => createWeek(data, body)));
+      return send(res, 201, { ...(await mutate((data) => createWeek(data, body))), autoPublish: publisher.channels() });
     }
     if (pathname === '/api/writing-home/drafts' && req.method === 'GET') {
       return send(res, 200, await wh.drafts());
@@ -62,7 +66,7 @@ export function createServer({
     if (an && req.method === 'POST') {
       const body = await readJson(req);
       const piece = await wh.piece(body.project, body.card);
-      return send(res, 200, await mutate((data) => setAnchor(data, an[1], piece)));
+      return send(res, 200, { ...(await mutate((data) => setAnchor(data, an[1], piece))), autoPublish: publisher.channels() });
     }
     const im = pathname.match(/^\/api\/cuts\/([^/]+)\/import$/);
     if (im && req.method === 'POST') {
@@ -123,7 +127,7 @@ export function createServer({
       const body = await readJson(req);
       return send(res, 200, await mutate((data) => saveMonthly(data, mo[1], body)));
     }
-    const c = pathname.match(/^\/api\/cuts\/([^/]+)(?:\/(approve|posted|skip|schedule))?$/);
+    const c = pathname.match(/^\/api\/cuts\/([^/]+)(?:\/(approve|posted|skip|schedule|publish))?$/);
     if (c) {
       const [, id, action] = c;
       if (req.method === 'PATCH' && !action) {
@@ -140,6 +144,11 @@ export function createServer({
       if (req.method === 'POST' && action === 'skip') {
         return send(res, 200, await mutate((data) => skipCut(data, id)));
       }
+      if (req.method === 'POST' && action === 'publish') {
+        const { outcome, cut } = await publisher.publishOne(id, { force: true });
+        if (outcome !== 'published') return send(res, outcome === 'failed' ? 502 : 409, { error: cut.publishError, cut });
+        return send(res, 200, cut);
+      }
       if (req.method === 'POST' && action === 'schedule') {
         const body = await readJson(req);
         return send(res, 200, await mutate((data) => scheduleCut(data, id, body, now())));
@@ -151,12 +160,12 @@ export function createServer({
       if (!isIsoDay(weekOf) || mondayOf(weekOf) !== weekOf) {
         throw new InputError(400, 'Week must be a Monday, as YYYY-MM-DD');
       }
-      return send(res, 200, boardFor(await store.load(), weekOf));
+      return send(res, 200, { ...boardFor(await store.load(), weekOf), autoPublish: publisher.channels() });
     }
     send(res, 404, { error: 'Not found' });
   }
 
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     const { pathname } = new URL(req.url, 'http://localhost');
     try {
       if (pathname.startsWith('/api/')) return await api(req, res, pathname);
@@ -173,12 +182,22 @@ export function createServer({
       send(res, 500, { error: 'Something went wrong on the server' });
     }
   });
+  server.publisher = publisher;
+  return server;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 5194;
   const host = process.env.HOST || '127.0.0.1';
-  createServer().listen(port, host, () => {
-    console.log(`Publishing Desk on http://${host}:${port}/`);
+  const server = createServer();
+  server.listen(port, host, () => {
+    const channels = server.publisher.channels();
+    console.log(`Publishing Desk on http://${host}:${port}/ (posts on its own to: ${channels.join(', ') || 'nothing yet'})`);
   });
+  // Every minute, publish approved posts whose time has come.
+  const tick = () => server.publisher.publishDue()
+    .then((r) => { for (const k of ['published', 'failed']) if (r[k].length) console.log(`${new Date().toISOString()} ${k}: ${r[k].join(', ')}`); })
+    .catch((err) => console.error('Publisher:', err));
+  setInterval(tick, 60_000).unref?.();
+  tick();
 }
