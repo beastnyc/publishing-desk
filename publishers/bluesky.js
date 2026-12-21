@@ -43,6 +43,7 @@ export function blueskyAdapter({ service = 'https://bsky.social', handle, appPas
     async publish({ text, key, media = [] }) {
       const length = graphemes(text);
       if (length > 300) throw new Error(`${length} characters; Bluesky allows 300`);
+      if (media.some((m) => String(m.type).startsWith('video/'))) throw new Error('Posting video to Bluesky from the Desk isn\'t supported yet. Post this one yourself, or swap the video for images.');
       const session = await call('com.atproto.server.createSession', { body: { identifier: handle, password: appPassword } });
       if (!session.ok) throw new Error(`Bluesky sign-in failed: ${session.json.message || session.json.error || session.status}`);
       const { accessJwt: token, did } = session.json;

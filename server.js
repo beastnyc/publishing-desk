@@ -1,5 +1,6 @@
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './store.js';
 import { importIntoCut, setAnchor, writingHomeClient } from './writing-home.js';
@@ -8,7 +9,7 @@ import { checkFor, saveCheck, saveMonthly } from './check.js';
 import { approveCut, editCut, markPosted, scheduleCut, skipCut } from './cuts.js';
 import { addDestination, destinationsOf, editDestination } from './destinations.js';
 import { createPublisher } from './publisher.js';
-import { mediaStore, readBody } from './media.js';
+import { checkMix, mediaStore, readBody } from './media.js';
 import path from 'node:path';
 import { adaptersFromEnv } from './publishers/index.js';
 import { addCutToWeek, boardFor, createWeek, InputError, isIsoDay, localDay, mondayOf } from './weeks.js';
@@ -139,13 +140,20 @@ export function createServer({
       const cut0 = (await store.load()).cuts.find((c) => c.id === md[1]);
       if (!cut0) throw new InputError(404, 'No such cut');
       const item = await media.add(cut0, buf, { alt });
-      return send(res, 200, await mutate((data) => {
-        const cut = data.cuts.find((c) => c.id === md[1]);
-        if ((cut.media ?? []).length >= 4) throw new InputError(409, 'A post can have up to 4 images');
-        cut.media = [...(cut.media ?? []), item];
-        unapprove(cut);
-        return cut;
-      }));
+      let saved;
+      try {
+        saved = await mutate((data) => {
+          const cut = data.cuts.find((c) => c.id === md[1]);
+          checkMix(cut.media ?? [], item.type);
+          cut.media = [...(cut.media ?? []), item];
+          unapprove(cut);
+          return cut;
+        });
+      } catch (err) {
+        await media.remove(item.file); // don't leave an orphan file behind
+        throw err;
+      }
+      return send(res, 200, saved);
     }
     if (md && req.method === 'DELETE' && md[2]) {
       const cut = await mutate((data) => {
@@ -204,10 +212,26 @@ export function createServer({
       const mf = req.method === 'GET' && pathname.match(/^\/media\/([^/]+)$/);
       if (mf) {
         const name = decodeURIComponent(mf[1]);
-        const bytes = await media.read(name);
-        if (!bytes) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('Not found'); }
-        res.writeHead(200, { 'content-type': media.typeOf(name), 'cache-control': 'private, max-age=86400' });
-        return res.end(bytes);
+        const file = media.path(name);
+        const info = file && await stat(file).catch(() => null);
+        if (!info?.isFile()) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('Not found'); }
+        const head = { 'content-type': media.typeOf(name), 'cache-control': 'private, max-age=86400', 'accept-ranges': 'bytes' };
+        // Safari only plays video when it can ask for byte ranges.
+        const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+        if (r && (r[1] || r[2])) {
+          const size = info.size;
+          let start = r[1] ? Number(r[1]) : size - Number(r[2]);
+          let end = r[1] && r[2] ? Math.min(Number(r[2]), size - 1) : size - 1;
+          if (start < 0) start = 0;
+          if (start >= size || start > end) {
+            res.writeHead(416, { 'content-range': `bytes */${size}` });
+            return res.end();
+          }
+          res.writeHead(206, { ...head, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1 });
+          return createReadStream(file, { start, end }).pipe(res);
+        }
+        res.writeHead(200, { ...head, 'content-length': info.size });
+        return createReadStream(file).pipe(res);
       }
       const file = req.method === 'GET' && STATIC[pathname];
       if (file) {
