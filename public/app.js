@@ -19,6 +19,12 @@ function setBoard(next) {
   const only = inFocus();
   board.cuts = only ? next.cuts.filter((c) => only.has(c.platform)) : next.cuts;
 }
+// Add or replace posts in the full list, then re-apply the focus.
+function putCuts(list) {
+  const all = new Map(board.allCuts.map((c) => [c.id, c]));
+  for (const c of list) all.set(c.id, c);
+  setBoard({ ...board, cuts: [...all.values()] });
+}
 function setFocus(next) {
   focus = focus === next ? '' : next;
   localStorage.setItem('pd-focus', focus);
@@ -181,7 +187,7 @@ for (const b of document.querySelectorAll('#composer [data-action]')) {
     const json = await res.json();
     if (!res.ok) { $('composer-counts').textContent = json.error; $('composer-counts').classList.add('err'); return; }
     $('composer-counts').classList.remove('err');
-    board.cuts.push(...json);
+    putCuts(json);
     $('composer').close();
     if (composerIdea?.id) loadIdeas();
     render();
@@ -218,6 +224,7 @@ function render() {
   renderMode();
   renderAddSite();
   renderSites();
+  renderBrandChannels();
   renderPostingTimes();
   renderWeekIdeas();
   renderAnchorPick();
@@ -309,7 +316,7 @@ async function call(method, path, body) {
   });
   const json = await res.json();
   if (!res.ok) { showError(json.error); return null; }
-  board.cuts = board.cuts.map((c) => (c.id === json.id ? json : c));
+  putCuts([json]);
   render();
   return json;
 }
@@ -447,7 +454,7 @@ async function moveCut(id, day) {
   });
   const json = await res.json();
   if (!res.ok) { showError(json.error); return null; }
-  board.cuts = board.cuts.map((c) => (c.id === json.id ? json : c));
+  putCuts([json]);
   render();
   return json;
 }
@@ -597,7 +604,7 @@ function mediaBlock(cut) {
     const res = await fetch(`/api/cuts/${cut.id}/media?alt=${encodeURIComponent(alt.value)}`, { method: 'POST', headers: { 'content-type': f.type || 'application/octet-stream' }, body: f });
     const json = await res.json();
     if (!res.ok) { showError(json.error); add.disabled = false; add.textContent = label; return; }
-    board.cuts = board.cuts.map((c) => (c.id === json.id ? json : c));
+    putCuts([json]);
     render();
   });
   return el('div', { className: 'media-block' }, list, el('div', { className: 'posted-row media-add' }, file, alt, add),
@@ -672,7 +679,7 @@ function cutDetail(cut) {
         const json = await res.json();
         const updated = res.ok ? json : json.cut;
         if (!res.ok) showError(json.error);
-        if (updated) board.cuts = board.cuts.map((c) => (c.id === updated.id ? updated : c));
+        if (updated) putCuts([updated]);
         render();
       });
       body.append(el('div', { className: 'actions' }, now));
@@ -760,7 +767,7 @@ $('add-site').addEventListener('submit', async (event) => {
   });
   const json = await res.json();
   if (!res.ok) return showError(json.error);
-  board.cuts.push(json);
+  putCuts([json]);
   render();
   location.hash = `#cut/${json.id}`;
 });
@@ -782,6 +789,41 @@ function renderSites() {
       name, url, format, el('div', { className: 'actions' }, save, remove));
   }));
 }
+
+function renderBrandChannels() {
+  const form = $('new-channel');
+  const pick = form.brandId;
+  const current = pick.value;
+  pick.replaceChildren(...brands.map((b) => el('option', { value: b.id, textContent: b.name })));
+  if (current) pick.value = current;
+  form.hidden = !brands.length;
+  $('no-brands').hidden = Boolean(brands.length);
+  const personal = brands.find((b) => b.kind === 'personal');
+  $('brand-channels').replaceChildren(...groups().filter((g) => g.channels.length).map((g) => el('div', { className: 'brand-block' },
+    el('h3', { textContent: g.name }),
+    el('ul', {}, ...g.channels.map((c) => {
+      const d = destOf(c.id);
+      const move = el('select', {}, ...brands.map((b) => el('option', { value: b.id, textContent: b.name })));
+      move.value = d.brandId ?? personal?.id ?? '';
+      move.setAttribute('aria-label', `Brand for ${channelLabel(d)}`);
+      move.disabled = !brands.length;
+      move.addEventListener('change', () => editSite(d.id, { brandId: move.value }));
+      return el('li', {}, el('span', { className: `dot ${dotOf(d.id)}` }), el('span', { className: 'cname', textContent: channelLabel(d) }), move);
+    })))));
+}
+
+$('new-channel').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  showError('');
+  const f = new FormData(event.target);
+  const res = await fetch('/api/channels', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ brandId: f.get('brandId'), platform: f.get('platform'), handle: f.get('handle') }) });
+  const json = await res.json();
+  if (!res.ok) return showError(json.error);
+  board.destinations = [...board.destinations, json];
+  event.target.handle.value = '';
+  render();
+});
 
 async function editSite(id, changes) {
   showError('');

@@ -191,6 +191,25 @@
       <h2>Posting times</h2>
       <p class="hint">Add to queue puts an approved post in its channel's next open time. Times are New York time.</p>
       <div id="posting-times"></div>
+      <h2>Channels</h2>
+      <p class="hint">Each channel belongs to a brand. Brands come from PR Desk: add a new brand there. Connecting the real accounts comes later.</p>
+      <p id="no-brands" class="hint" hidden>No brands from PR Desk yet. Add your brands in PR Desk, then come back here.</p>
+      <div id="brand-channels"></div>
+      <form id="new-channel" class="inline-form">
+        <label>Brand <select name="brandId" required></select></label>
+        <label>Platform
+          <select name="platform">
+            <option value="instagram">Instagram</option>
+            <option value="threads">Threads</option>
+            <option value="bluesky">Bluesky</option>
+            <option value="tiktok">TikTok</option>
+            <option value="substack">Substack</option>
+            <option value="github">GitHub</option>
+          </select>
+        </label>
+        <label>Handle <input name="handle" placeholder="@name" autocomplete="off" required></label>
+        <button type="submit">Add channel</button>
+      </form>
       <h2>Sites and platforms</h2>
       <ul id="site-list"></ul>
       <form id="new-site">
