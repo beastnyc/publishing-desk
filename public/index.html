@@ -10,41 +10,74 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header>
-    <h1>Publishing Desk</h1>
-    <nav>
-      <button id="prev" type="button" aria-label="Last week">&larr;</button>
-      <span id="week-label">Loading…</span>
-      <button id="next" type="button" aria-label="Next week">&rarr;</button>
+  <div class="shell">
+  <aside id="sidebar">
+    <p class="brand">Publishing Desk</p>
+    <a id="new-post" class="new-post" href="#week">+ New post</a>
+    <p class="grp">This week</p>
+    <nav class="views" aria-label="This week"><a href="#week" data-view="week">All channels</a></nav>
+    <nav id="channel-list" class="channels" aria-label="This week's channels"></nav>
+    <p class="grp">Planning</p>
+    <nav class="views" aria-label="Screens">
+      <a href="#ideas" data-view="ideas">Ideas <span id="ideas-count"></span></a>
+      <a href="#check" data-view="check">Friday check</a>
+      <a href="#sites" data-view="sites">Sites</a>
     </nav>
-  </header>
+  </aside>
   <main>
-    <section id="anchor"></section>
-    <form id="anchor-pick" class="add-site" hidden>
-      <label>Anchor piece from Writing Home <select name="piece"></select></label>
-      <button type="submit">Use as anchor</button>
-    </form>
-    <section id="week-ideas" hidden><h3>Ideas for this week</h3><ul></ul></section>
-    <form id="new-week" hidden>
-      <p>Nothing planned for this week yet.</p>
-      <label>Lead pillar
-        <select name="pillar">
-          <option>The generalist problem</option>
-          <option>Building in the open</option>
-          <option>Taking back the web</option>
-          <option>Making stories</option>
-        </select>
-      </label>
-      <label>Anchor piece title <input name="anchorTitle" autocomplete="off"></label>
-      <button type="submit" class="primary">Plan this week</button>
-    </form>
-    <ul id="cuts"></ul>
-    <form id="add-site" class="add-site" hidden>
-      <label>Add a site to this week <select name="destination"></select></label>
-      <button type="submit">Add</button>
-    </form>
-    <details id="check" hidden>
-      <summary><h2>Friday check</h2></summary>
+    <p id="error" role="alert" hidden></p>
+
+    <section id="view-week" data-view="week">
+      <header class="week-top">
+        <span id="pillar-chip" class="pillar" hidden></span>
+        <nav class="week-nav">
+          <button id="prev" type="button" aria-label="Last week">&larr;</button>
+          <span id="week-label">Loading…</span>
+          <button id="next" type="button" aria-label="Next week">&rarr;</button>
+        </nav>
+      </header>
+      <section id="anchor"></section>
+      <form id="new-week" hidden>
+        <p>Nothing planned for this week yet.</p>
+        <label>Lead pillar
+          <select name="pillar">
+            <option>The generalist problem</option>
+            <option>Building in the open</option>
+            <option>Taking back the web</option>
+            <option>Making stories</option>
+          </select>
+        </label>
+        <label>Anchor piece title <input name="anchorTitle" autocomplete="off"></label>
+        <button type="submit" class="primary">Plan this week</button>
+      </form>
+      <h3 id="cuts-label" hidden>Platforms</h3>
+      <ul id="cuts"></ul>
+      <form id="add-site" class="add-site" hidden>
+        <label>Add a site to this week <select name="destination"></select></label>
+        <button type="submit">Add</button>
+      </form>
+      <form id="anchor-pick" class="add-site" hidden>
+        <label>Anchor piece from Writing Home <select name="piece"></select></label>
+        <button type="submit">Use as anchor</button>
+      </form>
+      <section id="week-ideas" hidden><h3>Ideas used this week</h3><ul></ul></section>
+      <section id="fresh-ideas" hidden><h3>From Margot</h3><ul></ul></section>
+    </section>
+
+    <section id="view-cut" data-view="cut" hidden>
+      <a id="back" class="back" href="#week">&larr; This week</a>
+      <div id="cut-detail"></div>
+    </section>
+
+    <section id="view-ideas" data-view="ideas" hidden>
+      <h2>Ideas</h2>
+      <p class="hint">Margot adds up to 8 ideas each morning. Nothing here posts anywhere.</p>
+      <ul id="idea-list"></ul>
+    </section>
+
+    <section id="view-check" data-view="check" hidden>
+      <h2>Friday check</h2>
+      <p id="check-empty" class="hint" hidden>Plan this week first, then check in on Friday.</p>
       <form id="check-form">
         <label class="inline"><input type="checkbox" name="anchorShipped"> The anchor piece shipped</label>
         <label>Which cut got the most replies or saves?
@@ -60,23 +93,19 @@
         <button type="submit" class="primary">Save check</button>
         <p id="check-saved" hidden></p>
       </form>
-    </details>
-    <details id="ideas">
-      <summary><h2>Ideas inbox <span id="ideas-count"></span></h2></summary>
-      <p class="hint">Margot adds up to 8 ideas each morning. Nothing here posts anywhere.</p>
-      <ul id="idea-list"></ul>
-    </details>
-    <details id="sites">
-      <summary><h2>Sites and platforms</h2></summary>
+    </section>
+
+    <section id="view-sites" data-view="sites" hidden>
+      <h2>Sites and platforms</h2>
       <ul id="site-list"></ul>
       <form id="new-site">
         <label>New site name <input name="siteName" autocomplete="off" required></label>
         <label>Link (optional) <input name="siteUrl" type="url" placeholder="https://" autocomplete="off"></label>
         <button type="submit">Add site</button>
       </form>
-    </details>
-    <p id="error" role="alert" hidden></p>
+    </section>
   </main>
+  </div>
   <script src="/app.js" type="module"></script>
 </body>
 </html>

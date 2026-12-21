@@ -13,6 +13,7 @@ const PUBLIC = new URL('./public/', import.meta.url);
 const STATIC = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/route.js': ['route.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
 };
 const DEFAULT_DATA = fileURLToPath(new URL('./data/', import.meta.url));

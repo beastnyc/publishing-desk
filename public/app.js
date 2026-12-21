@@ -1,8 +1,11 @@
+import { parseRoute, weekHref, weekSummary } from './route.js';
+
 const $ = (id) => document.getElementById(id);
 const nameOf = (id) => board?.destinations?.find((d) => d.id === id)?.name ?? id;
 const STATUS = { draft: 'Draft', approved: 'Approved', posted: 'Posted', skipped: 'Skipped' };
 let board = null;
-const openCuts = new Set();
+let route = parseRoute(location.hash);
+let weekRef = route.week || 'current';
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -15,7 +18,7 @@ function showError(message) {
   $('error').hidden = !message;
 }
 
-async function load(week = location.hash.slice(1) || 'current') {
+async function load(week = weekRef) {
   showError('');
   const res = await fetch(`/api/weeks/${encodeURIComponent(week)}`);
   const body = await res.json();
@@ -24,28 +27,82 @@ async function load(week = location.hash.slice(1) || 'current') {
   render();
 }
 
+// One screen at a time: the address bar says which.
+function show() {
+  route = parseRoute(location.hash);
+  const view = route.view;
+  for (const section of document.querySelectorAll('main > section[data-view]')) section.hidden = section.dataset.view !== view;
+  for (const link of document.querySelectorAll('#sidebar a[data-view]')) {
+    const on = link.dataset.view === view;
+    link.classList.toggle('on', on);
+    if (on) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+  }
+  if (!board) return;
+  renderChannels();
+  if (view === 'cut') renderCutDetail();
+  if (view === 'check') loadCheck();
+  window.scrollTo(0, 0);
+}
+
+const DOT = { draft: 'var(--line)', approved: 'var(--margot-strong)', posted: 'var(--mochi-strong)', skipped: 'transparent' };
+function renderChannels() {
+  $('channel-list').replaceChildren(...board.cuts.map((c) => {
+    const a = el('a', { href: `#cut/${c.id}`, className: route.view === 'cut' && route.cutId === c.id ? 'on' : '' },
+      el('span', { className: 'dot', style: `background:${DOT[c.status] ?? 'var(--line)'}` }),
+      el('span', { textContent: nameOf(c.platform) }),
+      el('span', { className: 'n', textContent: STATUS[c.status] ?? c.status }));
+    a.dataset.status = c.status;
+    return a;
+  }));
+}
+
+$('new-post').addEventListener('click', () => {
+  // A new post is a channel added to this week; with no week yet, plan the week first.
+  setTimeout(() => (board?.week ? $('add-site').destination : $('new-week').anchorTitle)?.focus(), 0);
+});
+
+function renderCutDetail() {
+  const cut = board.cuts.find((c) => c.id === route.cutId);
+  $('back').href = weekHref(board.weekOf);
+  $('cut-detail').replaceChildren(cut ? cutDetail(cut) : el('p', { className: 'hint', textContent: 'That platform isn\'t in this week.' }));
+}
+
 function render() {
   const date = new Date(`${board.weekOf}T12:00:00Z`);
   $('week-label').textContent = 'Week of ' + date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
   $('new-week').hidden = Boolean(board.week);
   $('anchor').replaceChildren();
+  $('pillar-chip').hidden = !board.week;
+  $('cuts-label').hidden = !board.week;
   if (board.week) {
+    $('pillar-chip').textContent = board.week.pillar;
+    const sum = weekSummary(board.cuts);
+    const bar = el('div', { className: 'bar' }, el('i', { style: `width:${sum.total ? Math.round((sum.done / sum.total) * 100) : 0}%` }));
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-valuenow', String(sum.done));
+    bar.setAttribute('aria-valuemax', String(sum.total));
     $('anchor').append(
-      el('p', { className: 'pillar', textContent: board.week.pillar }),
-      el('h2', { textContent: board.week.anchorTitle || 'Anchor piece not named yet' }),
+      el('h1', { textContent: board.week.anchorTitle || 'Anchor piece not named yet' }),
+      el('p', { className: 'summary', textContent: sum.text }),
+      bar,
     );
   }
-  $('cuts').replaceChildren(...board.cuts.map(cutCard));
+  $('cuts').replaceChildren(...board.cuts.map(cutTile));
   renderAddSite();
   renderSites();
   renderWeekIdeas();
   renderAnchorPick();
-  $('check').hidden = !board.week;
-  if (board.week && $('check').open) loadCheck();
+  renderChannels();
+  renderFreshIdeas();
+  $('check-empty').hidden = Boolean(board.week);
+  $('check-form').hidden = !board.week;
+  if (route.view === 'cut') renderCutDetail();
+  if (route.view === 'check') loadCheck();
 }
 
 let check = null;
 async function loadCheck() {
+  if (!board?.week) return;
   const res = await fetch(`/api/weeks/${board.weekOf}/check`);
   if (!res.ok) return;
   check = await res.json();
@@ -64,8 +121,6 @@ async function loadCheck() {
     $('monthly').querySelector('legend').textContent = `Numbers for ${label}`;
   }
 }
-
-$('check').addEventListener('toggle', () => { if ($('check').open) loadCheck(); });
 
 $('check-form').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -105,7 +160,18 @@ async function call(method, path, body) {
   return json;
 }
 
-function cutCard(cut) {
+function cutTile(cut) {
+  const link = el('a', { className: `cut tile ${cut.status}`, href: `#cut/${cut.id}` },
+    el('span', { className: 'tile-top' },
+      el('strong', { textContent: nameOf(cut.platform) }),
+      el('span', { className: 'status', textContent: STATUS[cut.status] ?? cut.status })),
+    el('span', { className: 'format', textContent: cut.format }),
+    ...(cut.draftedBy === 'margot' ? [el('span', { className: 'by-margot', textContent: 'Drafted by Margot' })] : []),
+  );
+  return el('li', {}, link);
+}
+
+function cutDetail(cut) {
   const text = el('textarea', { value: cut.text, rows: 5, disabled: cut.status === 'posted' });
   text.setAttribute('aria-label', `${nameOf(cut.platform)} text`);
   const save = el('button', { type: 'button', textContent: 'Save' });
@@ -147,22 +213,24 @@ function cutCard(cut) {
     body.append(el('p', { className: 'posted-row' }, link));
   }
 
-  const card = el('details', { className: `cut ${cut.status}`, open: openCuts.has(cut.id) },
-    el('summary', {},
-      el('strong', { textContent: nameOf(cut.platform) }),
-      el('span', { className: 'status', textContent: STATUS[cut.status] ?? cut.status }),
-      el('span', { className: 'format', textContent: cut.format }),
-      ...(cut.draftedBy === 'margot' ? [el('span', { className: 'by-margot', textContent: 'Drafted by Margot' })] : []),
-    ),
+  return el('article', { className: `cut detail ${cut.status}` },
+    el('header', { className: 'detail-top' },
+      el('h1', { textContent: nameOf(cut.platform) }),
+      el('span', { className: 'status', textContent: STATUS[cut.status] ?? cut.status })),
+    el('p', { className: 'format', textContent: cut.format }),
+    ...(cut.draftedBy === 'margot' ? [el('span', { className: 'by-margot', textContent: 'Drafted by Margot' })] : []),
     body,
   );
-  card.addEventListener('toggle', () => (card.open ? openCuts.add(cut.id) : openCuts.delete(cut.id)));
-  return el('li', {}, card);
 }
 
-$('prev').addEventListener('click', () => { location.hash = board.prev; });
-$('next').addEventListener('click', () => { location.hash = board.next; });
-window.addEventListener('hashchange', () => load());
+$('prev').addEventListener('click', () => { location.hash = weekHref(board.prev); });
+$('next').addEventListener('click', () => { location.hash = weekHref(board.next); });
+window.addEventListener('hashchange', () => {
+  const next = parseRoute(location.hash);
+  // #week alone means the current week; #week/<monday> a given one. Other screens keep the week.
+  const want = next.view === 'week' ? (next.week || 'current') : weekRef;
+  if (want !== weekRef) { weekRef = want; show(); load(); } else show();
+});
 
 $('new-week').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -178,6 +246,7 @@ $('new-week').addEventListener('submit', async (event) => {
   render();
 });
 
+show();
 load();
 loadIdeas();
 
@@ -199,8 +268,8 @@ $('add-site').addEventListener('submit', async (event) => {
   const json = await res.json();
   if (!res.ok) return showError(json.error);
   board.cuts.push(json);
-  openCuts.add(json.id);
   render();
+  location.hash = `#cut/${json.id}`;
 });
 
 function renderSites() {
@@ -258,7 +327,8 @@ async function loadIdeas() {
   if (!res.ok) return;
   ideas = (await res.json()).filter((i) => i.status === 'new' || i.status === 'kept');
   const fresh = ideas.filter((i) => i.status === 'new').length;
-  $('ideas-count').textContent = fresh ? `(${fresh} new)` : '';
+  $('ideas-count').textContent = fresh ? String(fresh) : '';
+  renderFreshIdeas();
   $('idea-list').replaceChildren(...(ideas.length ? ideas.map(ideaCard)
     : [el('li', { className: 'hint', textContent: 'No ideas waiting.' })]));
 }
@@ -296,6 +366,16 @@ function ideaCard(idea) {
   const use = el('button', { type: 'button', textContent: 'Use this week', className: 'primary' });
   use.addEventListener('click', () => act('POST', `/api/ideas/${idea.id}/use`, { weekOf: board.weekOf }));
   return el('li', { className: `idea ${idea.status}` }, ...ideaBody(idea), el('div', { className: 'actions' }, use, keep, dismiss));
+}
+
+function renderFreshIdeas() {
+  if (!board) return;
+  const fresh = ideas.filter((i) => i.status === 'new').slice(0, 3);
+  $('fresh-ideas').hidden = fresh.length === 0;
+  $('fresh-ideas').querySelector('ul').replaceChildren(...fresh.map((i) => el('li', {},
+    el('a', { className: 'idea tile', href: '#ideas' },
+      el('strong', { textContent: i.text }),
+      el('span', { className: 'meta', textContent: [KIND[i.kind] ?? i.kind, i.pillar].filter(Boolean).join(' · ') })))));
 }
 
 function renderWeekIdeas() {
