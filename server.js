@@ -8,6 +8,8 @@ import { checkFor, saveCheck, saveMonthly } from './check.js';
 import { approveCut, editCut, markPosted, scheduleCut, skipCut } from './cuts.js';
 import { addDestination, destinationsOf, editDestination } from './destinations.js';
 import { createPublisher } from './publisher.js';
+import { mediaStore, readBody } from './media.js';
+import path from 'node:path';
 import { adaptersFromEnv } from './publishers/index.js';
 import { addCutToWeek, boardFor, createWeek, InputError, isIsoDay, localDay, mondayOf } from './weeks.js';
 
@@ -52,7 +54,10 @@ export function createServer({
     queue = run.catch(() => {});
     return run;
   };
-  const publisher = createPublisher({ mutate, now, adapters });
+  const media = mediaStore(path.join(path.dirname(store.file), 'media'));
+  const loadMedia = async (cut) => Promise.all((cut.media ?? []).map(async (m) => ({ ...m, bytes: await media.read(m.file) })));
+  const publisher = createPublisher({ mutate, now, adapters, loadMedia });
+  const unapprove = (cut) => { if (cut.status === 'approved' || cut.status === 'skipped') Object.assign(cut, { status: 'draft', approvedFingerprint: null, approvedAt: null, scheduledAt: null }); };
 
   async function api(req, res, pathname) {
     if (req.method === 'POST' && pathname === '/api/weeks') {
@@ -127,6 +132,33 @@ export function createServer({
       const body = await readJson(req);
       return send(res, 200, await mutate((data) => saveMonthly(data, mo[1], body)));
     }
+    const md = pathname.match(/^\/api\/cuts\/([^/]+)\/media(?:\/([^/]+))?$/);
+    if (md && req.method === 'POST' && !md[2]) {
+      const buf = await readBody(req);
+      const alt = new URL(req.url, 'http://x').searchParams.get('alt') ?? '';
+      const cut0 = (await store.load()).cuts.find((c) => c.id === md[1]);
+      if (!cut0) throw new InputError(404, 'No such cut');
+      const item = await media.add(cut0, buf, { alt });
+      return send(res, 200, await mutate((data) => {
+        const cut = data.cuts.find((c) => c.id === md[1]);
+        if ((cut.media ?? []).length >= 4) throw new InputError(409, 'A post can have up to 4 images');
+        cut.media = [...(cut.media ?? []), item];
+        unapprove(cut);
+        return cut;
+      }));
+    }
+    if (md && req.method === 'DELETE' && md[2]) {
+      const cut = await mutate((data) => {
+        const c = data.cuts.find((x) => x.id === md[1]);
+        if (!c) throw new InputError(404, 'No such cut');
+        if (c.status === 'posted') throw new InputError(409, 'This post is already published');
+        c.media = (c.media ?? []).filter((m) => m.file !== md[2]);
+        unapprove(c);
+        return c;
+      });
+      await media.remove(md[2]);
+      return send(res, 200, cut);
+    }
     const c = pathname.match(/^\/api\/cuts\/([^/]+)(?:\/(approve|posted|skip|schedule|publish))?$/);
     if (c) {
       const [, id, action] = c;
@@ -169,6 +201,14 @@ export function createServer({
     const { pathname } = new URL(req.url, 'http://localhost');
     try {
       if (pathname.startsWith('/api/')) return await api(req, res, pathname);
+      const mf = req.method === 'GET' && pathname.match(/^\/media\/([^/]+)$/);
+      if (mf) {
+        const name = decodeURIComponent(mf[1]);
+        const bytes = await media.read(name);
+        if (!bytes) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('Not found'); }
+        res.writeHead(200, { 'content-type': media.typeOf(name), 'cache-control': 'private, max-age=86400' });
+        return res.end(bytes);
+      }
       const file = req.method === 'GET' && STATIC[pathname];
       if (file) {
         res.writeHead(200, { 'content-type': file[1] });

@@ -7,7 +7,7 @@ import { tid } from './publishers/bluesky.js';
 const LATE_LIMIT_MS = 6 * 60 * 60 * 1000;
 const STUCK_MS = 10 * 60 * 1000;
 
-export function createPublisher({ mutate, now, adapters = {} }) {
+export function createPublisher({ mutate, now, adapters = {}, loadMedia = async () => [] }) {
   const busy = new Set();
 
   // Step 1, inside the write queue: check the gate and claim the post.
@@ -42,7 +42,7 @@ export function createPublisher({ mutate, now, adapters = {} }) {
       const { skip, cut } = await claim(id, { force });
       if (skip) return { outcome: 'skipped', cut };
       try {
-        const { url } = await adapters[cut.platform].publish({ text: cut.text, key: cut.publishKey });
+        const { url } = await adapters[cut.platform].publish({ text: cut.text, key: cut.publishKey, media: await loadMedia(cut) });
         const done = await mutate((data) => {
           const c = data.cuts.find((x) => x.id === id);
           Object.assign(c, { status: 'posted', postedUrl: url, postedAt: now().toISOString(), publishedBy: 'desk', publishingAt: null, publishError: null });

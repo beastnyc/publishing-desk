@@ -71,3 +71,11 @@ test('Threads turns on only when its token is set on the Mini', () => {
   assert.deepEqual(Object.keys(adaptersFromEnv({})), []);
   assert.deepEqual(Object.keys(adaptersFromEnv({ THREADS_PUBLISH_TOKEN: 't' })), ['threads']);
 });
+
+test('posts with images are refused clearly until image hosting is set up', async () => {
+  const t = await fakeThreads();
+  try {
+    await assert.rejects(threadsAdapter({ base: t.base, token: 'TOKEN' }).publish({ text: 'hi', key: 'k', media: [{ type: 'image/png' }] }), /Threads can only post images from a public web address/);
+    assert.equal(t.seen.length, 0);
+  } finally { await t.close(); }
+});
