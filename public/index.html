@@ -249,6 +249,20 @@
         <p class="hint">This signs in once to check the login. It doesn't post anything.</p>
         <p id="connect-status" role="status" class="connect-status"></p>
       </form>
+      <form id="connect-threads" class="connect-form" hidden>
+        <p class="strong">Connect Threads</p>
+        <ol class="steps">
+          <li>At developers.facebook.com, create an app with the <strong>Threads</strong> use case, and add the threads_basic and threads_content_publish permissions.</li>
+          <li>In the app, go to App roles, then Roles, then Add People, and add yourself as a <strong>Threads Tester</strong>. Then in Threads, open Settings, Account, Website permissions, and accept the invite.</li>
+          <li>Open the Graph API Explorer, switch it to threads.net, pick your app and press <strong>Generate Threads Access Token</strong>. Approve, then copy the token.</li>
+          <li>Paste the token below. Also paste your app's <strong>Threads app secret</strong> (App settings, Basic) so the Desk can turn it into a 60-day token. The secret is used once and not kept.</li>
+        </ol>
+        <label>Threads access token <input type="password" name="token" placeholder="Paste the token" autocomplete="off" required></label>
+        <label>Threads app secret (recommended) <input type="password" name="appSecret" placeholder="Used once, not saved" autocomplete="off"></label>
+        <button type="submit" class="primary">Test and connect</button>
+        <p class="hint">This checks the token by reading your Threads username. It doesn't post anything. Once connected, the token renews itself every week.</p>
+        <p id="threads-status" role="status" class="connect-status"></p>
+      </form>
       <h2>Posting times</h2>
       <p class="hint">Add to queue puts an approved post in its channel's next open time. Times are New York time.</p>
       <div id="posting-times"></div>
