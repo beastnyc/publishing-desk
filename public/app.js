@@ -798,7 +798,7 @@ loadPostingTimes().then(load);
 loadIdeas();
 
 function renderAddSite() {
-  const taken = new Set(board.cuts.map((c) => c.platform));
+  const taken = new Set(board.allCuts.map((c) => c.platform));
   const options = board.destinations.filter((d) => d.active && !taken.has(d.id));
   $('add-site').hidden = !board.week || options.length === 0;
   $('add-site').destination.replaceChildren(...options.map((d) => el('option', { value: d.id, textContent: d.name })));
