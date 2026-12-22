@@ -1,5 +1,5 @@
 // Which screen to show, from the address bar. Shared by the browser and the tests.
-const VIEWS = new Set(['week', 'ideas', 'check', 'sites']);
+const VIEWS = new Set(['home', 'week', 'ideas', 'check', 'sites']);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export function parseRoute(hash) {
@@ -7,7 +7,7 @@ export function parseRoute(hash) {
   if (head === 'cut' && rest) return { view: 'cut', week: null, cutId: rest };
   if (DAY.test(head)) return { view: 'week', week: head, cutId: null }; // old #<monday> links
   if (VIEWS.has(head)) return { view: head, week: head === 'week' && rest && DAY.test(rest) ? rest : null, cutId: null };
-  return { view: 'week', week: null, cutId: null };
+  return { view: 'home', week: null, cutId: null };
 }
 
 export const weekHref = (monday) => `#week/${monday}`;
@@ -252,4 +252,29 @@ export function seasonsComingUp(seasons, weekOf, weeks = 8) {
 // A brand sees its own seasons plus the ones for every brand (no brandIds). null = all.
 export function seasonsForBrand(seasons, brandId) {
   return brandId ? seasons.filter((s) => !s.brandIds?.length || s.brandIds.includes(brandId)) : seasons;
+}
+
+// ---- Home ----
+const mondayBefore = (monday) => new Date(Date.parse(`${monday}T12:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10);
+
+// Weeks in a row with something published. This week only counts once it has a post.
+export function weekStreak(weeks, thisWeekOf) {
+  const published = new Map(weeks.map((w) => [w.weekOf, w.published]));
+  let week = published.get(thisWeekOf) > 0 ? thisWeekOf : mondayBefore(thisWeekOf);
+  let n = 0;
+  while (published.get(week) > 0) { n += 1; week = mondayBefore(week); }
+  return n;
+}
+
+// This week's posts that are scheduled or published, out of everything planned.
+export function postingGoal(cuts) {
+  const live = cuts.filter((c) => c.status !== 'skipped');
+  const done = live.filter((c) => c.status === 'posted' || (c.status === 'approved' && c.scheduledAt)).length;
+  return { done, total: live.length, pct: live.length ? Math.round((done / live.length) * 100) : 0 };
+}
+
+// The next three days that have posting times; an open time is a place to create a post.
+export function upNext(days, count = 3) {
+  return days.filter((d) => d.items.length).slice(0, count)
+    .map((d) => ({ label: d.label, items: d.items.map((it) => ({ ...it, open: !it.cut })) }));
 }

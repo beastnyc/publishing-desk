@@ -15,11 +15,17 @@
     <symbol id="i-create" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></symbol>
     <symbol id="i-insights" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3"/></symbol>
     <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z"/></symbol>
+    <symbol id="i-sprout" viewBox="0 0 24 24"><path d="M12 21v-9M12 12c0-4 3-7 7-7 0 4-3 7-7 7zM12 14c0-3-2.5-5.5-6-5.5 0 3 2.5 5.5 6 5.5z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M9 13l2 2 4-4"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h11v8H8l-4 3zM15 9h5v8l-3-2h-6v-2"/></symbol>
+    <symbol id="i-template" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h4"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   </svg>
   <aside id="sidebar">
     <p class="brand">Publishing Desk</p>
     <nav class="views" aria-label="Areas">
+      <a href="#home" data-view="home"><svg class="i"><use href="#i-home"/></svg>Home</a>
       <a href="#week" data-view="week"><svg class="i"><use href="#i-publish"/></svg>Publish</a>
       <a href="#ideas" data-view="ideas"><svg class="i"><use href="#i-create"/></svg>Create <span id="ideas-count"></span></a>
       <a href="#check" data-view="check"><svg class="i"><use href="#i-insights"/></svg>Insights</a>
@@ -33,7 +39,44 @@
   <main>
     <p id="error" role="alert" hidden></p>
 
-    <section id="view-week" data-view="week">
+    <section id="view-home" data-view="home">
+      <div id="home-stats" class="home-stats">
+        <div class="hstat"><span class="hicon green"><svg class="i"><use href="#i-sprout"/></svg></span><div><strong id="stat-streak">0</strong><span title="Weeks in a row with at least one post published">Week streak</span></div></div>
+        <div class="hstat"><span class="hicon amber"><svg class="i"><use href="#i-check"/></svg></span><div><strong id="stat-goal">0%</strong><span id="stat-goal-label" title="This week's posts that are scheduled or published, out of everything planned">Posting goal</span></div></div>
+        <div class="hstat"><span class="hicon violet"><svg class="i"><use href="#i-chat"/></svg></span><div><strong>–</strong><span title="Shows once channels are connected">Comment score</span></div></div>
+      </div>
+      <div class="home-row">
+        <section class="panel">
+          <h2 class="panel-head"><svg class="i"><use href="#i-publish"/></svg>Up next</h2>
+          <div id="up-next"></div>
+        </section>
+        <section class="panel">
+          <h2 class="panel-head"><svg class="i"><use href="#i-chat"/></svg>Comments</h2>
+          <div id="home-comments" class="empty-comments">
+            <div class="ghost-comment" aria-hidden="true"><i></i><b></b><b class="short"></b></div>
+            <p class="strong">No comments to show yet</p>
+            <p class="hint">Replies to your posts will show here once your channels are connected. That comes later, with the accounts.</p>
+            <a class="btn" href="#sites">See channels</a>
+          </div>
+        </section>
+      </div>
+      <section class="panel">
+        <h2 class="panel-head"><svg class="i"><use href="#i-template"/></svg>Templates<span class="spacer"></span><a href="#ideas/templates" class="view-all">View all &rsaquo;</a></h2>
+        <div id="home-templates" class="home-templates"></div>
+      </section>
+      <div class="home-row">
+        <section class="panel">
+          <h2 class="panel-head">Get ahead</h2>
+          <div id="home-ahead"></div>
+        </section>
+        <section class="panel">
+          <h2 class="panel-head"><svg class="i"><use href="#i-create"/></svg>Newest ideas<span class="spacer"></span><a href="#ideas" class="view-all">View all &rsaquo;</a></h2>
+          <div id="home-ideas"></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="view-week" data-view="week" hidden>
       <header class="page-head">
         <span class="icon"><svg class="i"><use href="#i-publish"/></svg></span>
         <h1>Publish</h1>

@@ -25,7 +25,7 @@ test('nothing is hidden in folds any more', () => {
 });
 
 test('routes: one screen at a time, week remembered separately', () => {
-  assert.deepEqual(parseRoute(''), { view: 'week', week: null, cutId: null });
+  assert.deepEqual(parseRoute(''), { view: 'home', week: null, cutId: null }, 'Home opens first');
   assert.deepEqual(parseRoute('#week'), { view: 'week', week: null, cutId: null });
   assert.deepEqual(parseRoute('#week/2026-12-14'), { view: 'week', week: '2026-12-14', cutId: null });
   assert.deepEqual(parseRoute('#2026-12-14'), { view: 'week', week: '2026-12-14', cutId: null }, 'old links still work');
@@ -33,7 +33,7 @@ test('routes: one screen at a time, week remembered separately', () => {
   assert.deepEqual(parseRoute('#check'), { view: 'check', week: null, cutId: null });
   assert.deepEqual(parseRoute('#sites'), { view: 'sites', week: null, cutId: null });
   assert.deepEqual(parseRoute('#cut/abc-123'), { view: 'cut', week: null, cutId: 'abc-123' });
-  assert.deepEqual(parseRoute('#nonsense'), { view: 'week', week: null, cutId: null });
+  assert.deepEqual(parseRoute('#nonsense'), { view: 'home', week: null, cutId: null });
   assert.equal(weekHref('2026-12-21'), '#week/2026-12-21');
 });
 
