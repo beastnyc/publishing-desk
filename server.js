@@ -74,7 +74,7 @@ export function createServer({
   const media = mediaStore(path.join(path.dirname(store.file), 'media'));
   const loadMedia = async (cut) => Promise.all((cut.media ?? []).map(async (m) => ({ ...m, bytes: await media.read(m.file) })));
   const publisher = createPublisher({ mutate, now, adapters, loadMedia });
-  const acc = accounts ?? createAccounts({ dir: path.dirname(store.file), env: process.env, adapters });
+  const acc = accounts ?? createAccounts({ dir: path.dirname(store.file), env: process.env, adapters, channels: async () => destinationsOf(await store.load()) });
   const unapprove = (cut) => { if (cut.status === 'approved' || cut.status === 'skipped') Object.assign(cut, { status: 'draft', approvedFingerprint: null, approvedAt: null, scheduledAt: null }); };
 
   async function api(req, res, pathname) {
@@ -127,7 +127,7 @@ export function createServer({
       return send(res, 200, r);
     }
     if (pathname === '/api/accounts' && req.method === 'GET') return send(res, 200, await acc.status());
-    const am = pathname.match(/^\/api\/accounts\/([a-z]+)(\/check)?$/);
+    const am = pathname.match(/^\/api\/accounts\/([a-z0-9-]+)(\/check)?$/);
     if (am && req.method === 'POST' && am[2]) return send(res, 200, await acc.check(am[1]));
     if (am && req.method === 'POST') return send(res, 200, await acc.connect(am[1], await readJson(req)));
     if (am && req.method === 'DELETE' && !am[2]) return send(res, 200, await acc.disconnect(am[1]));

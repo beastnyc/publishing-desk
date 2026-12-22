@@ -238,6 +238,7 @@
       <p class="hint">Connected accounts post on their own at the scheduled time, but only posts you approved, with the exact text you approved. Logins stay on the Mini and are never shown again here.</p>
       <div id="accounts" class="accounts"></div>
       <form id="connect-bluesky" class="connect-form" hidden>
+        <label class="which">Connect Bluesky for <select name="channel"></select></label>
         <ol class="steps">
           <li>In the Bluesky app, open Settings, then Privacy and security, then <strong>App passwords</strong>.</li>
           <li>Press Add App Password and name it "Publishing Desk". Leave direct messages off.</li>
@@ -250,7 +251,7 @@
         <p id="connect-status" role="status" class="connect-status"></p>
       </form>
       <form id="connect-threads" class="connect-form" hidden>
-        <p class="strong">Connect Threads</p>
+        <label class="which">Connect Threads for <select name="channel"></select></label>
         <ol class="steps">
           <li>At developers.facebook.com, create an app with the <strong>Threads</strong> use case, and add the threads_basic and threads_content_publish permissions.</li>
           <li>In the app, go to App roles, then Roles, then Add People, and add yourself as a <strong>Threads Tester</strong>. Then in Threads, open Settings, Account, Website permissions, and accept the invite.</li>

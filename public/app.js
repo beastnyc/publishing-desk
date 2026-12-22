@@ -77,6 +77,7 @@ async function loadBrands() {
   const res = await fetch('/api/brands').catch(() => null);
   if (res?.ok) brands = (await res.json()).brands;
   if (board) { setBoard({ ...board, cuts: board.allCuts }); render(); }
+  if (typeof loadAccounts === 'function') loadAccounts();
 }
 let route = parseRoute(location.hash);
 let weekRef = route.week || 'current';
@@ -1243,12 +1244,19 @@ async function loadAccounts() {
   const res = await fetch('/api/accounts').catch(() => null);
   if (!res?.ok) return;
   const list = await res.json();
-  const bluesky = list.find((a) => a.platform === 'bluesky');
-  $('connect-bluesky').hidden = bluesky.connected;
-  const threads = list.find((a) => a.platform === 'threads');
-  $('connect-threads').hidden = threads.connected;
-  $('accounts').replaceChildren(...list.map((a) => {
-    const [name, how] = ACCOUNT_INFO[a.platform];
+  // Each brand connects its own account: the forms offer every channel that isn't connected yet.
+  const brandName = (id) => brands.find((b) => b.id === id)?.name ?? id;
+  const accountName = (a) => (a.channel ? `${ACCOUNT_INFO[a.platform][0]} · ${brandName(a.brandId)}${a.label ? ` (${a.label})` : ''}` : ACCOUNT_INFO[a.platform][0]);
+  for (const platform of ['bluesky', 'threads']) {
+    const open = list.filter((a) => a.platform === platform && !a.connected);
+    const form = $(`connect-${platform}`);
+    form.hidden = !open.length;
+    form.channel.replaceChildren(...open.map((a) => el('option', { value: a.channel ?? platform, textContent: a.channel ? `${brandName(a.brandId)}${a.label ? ` (${a.label})` : ''}` : 'Your own account' })));
+  }
+  $('accounts').replaceChildren(...list.filter((a) => ACCOUNT_INFO[a.platform]).map((a) => {
+    const key = a.channel ?? a.platform;
+    const how = ACCOUNT_INFO[a.platform][1];
+    const name = accountName(a);
     const state = el('span', { className: `pill ${a.connected ? 'on' : 'off'}`, textContent: a.connected ? 'Connected' : 'Not connected' });
     const lines = [el('p', { className: 'acct-head' }, el('span', { className: `dot ${a.platform}` }), el('strong', { textContent: name }), state)];
     if (a.connected) {
@@ -1263,12 +1271,12 @@ async function loadAccounts() {
         const test = el('button', { type: 'button', textContent: 'Test again' });
         test.addEventListener('click', async () => {
           test.disabled = true;
-          const r = await accountCall('POST', `/api/accounts/${a.platform}/check`);
-          if (r) notify(`${ACCOUNT_INFO[a.platform][0]} still works as @${r.handle}. Nothing was posted.`);
+          const r = await accountCall('POST', `/api/accounts/${key}/check`);
+          if (r) notify(`${name} still works as @${r.handle}. Nothing was posted.`);
           else test.disabled = false;
         });
         const off = el('button', { type: 'button', textContent: 'Disconnect' });
-        off.addEventListener('click', async () => { if (await accountCall('DELETE', `/api/accounts/${a.platform}`)) notify(`${ACCOUNT_INFO[a.platform][0]} disconnected. Nothing will post there.`); });
+        off.addEventListener('click', async () => { if (await accountCall('DELETE', `/api/accounts/${key}`)) notify(`${name} disconnected. Nothing will post there.`); });
         lines.push(el('div', { className: 'actions' }, test, off));
       }
     } else {
@@ -1298,7 +1306,7 @@ $('connect-bluesky').addEventListener('submit', async (event) => {
   button.disabled = true;
   button.textContent = 'Testing…';
   $('connect-status').textContent = '';
-  const ok = await accountCall('POST', '/api/accounts/bluesky', { handle: f.handle.value, appPassword: f.appPassword.value });
+  const ok = await accountCall('POST', `/api/accounts/${f.channel.value || 'bluesky'}`, { handle: f.handle.value, appPassword: f.appPassword.value });
   if (ok) notify(`Saved. Connected as @${ok.handle}. Nothing was posted.`);
   f.appPassword.value = '';
   button.disabled = false;
@@ -1313,7 +1321,7 @@ $('connect-threads').addEventListener('submit', async (event) => {
   button.disabled = true;
   button.textContent = 'Testing…';
   $('threads-status').textContent = '';
-  const ok = await accountCall('POST', '/api/accounts/threads', { token: f.token.value, appSecret: f.appSecret.value }, 'threads-status');
+  const ok = await accountCall('POST', `/api/accounts/${f.channel.value || 'threads'}`, { token: f.token.value, appSecret: f.appSecret.value }, 'threads-status');
   f.token.value = '';
   f.appSecret.value = '';
   button.disabled = false;
