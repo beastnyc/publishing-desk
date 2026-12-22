@@ -1,4 +1,4 @@
-import { brandGroups, focusSet, channelLabel, parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar, substackEditorUrl, publishList, expandDays, DAY_CHOICES, DAY_SHORT, composerChecks, monthGrid, shiftMonth, ideaColumns, blanksIn } from './route.js';
+import { seasonMarks, seasonsComingUp, seasonsForBrand, brandGroups, focusSet, channelLabel, parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar, substackEditorUrl, publishList, expandDays, DAY_CHOICES, DAY_SHORT, composerChecks, monthGrid, shiftMonth, ideaColumns, blanksIn } from './route.js';
 
 const $ = (id) => document.getElementById(id);
 const destOf = (id) => board?.destinations?.find((d) => d.id === id);
@@ -33,6 +33,46 @@ function setFocus(next) {
   render();
   if (range === 'month') loadMonth();
 }
+// Events and seasons from PR Desk (accepted windows only). Nothing shows if PR Desk is down.
+let seasons = [];
+let seasonsRange = null;
+const shiftDay = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+async function loadSeasons(around) {
+  if (seasonsRange && around >= shiftDay(seasonsRange.from, 60) && around <= shiftDay(seasonsRange.to, -120)) return;
+  const range = { from: shiftDay(around, -90), to: shiftDay(around, 450) };
+  const res = await fetch(`/api/seasons?from=${range.from}&to=${range.to}`).catch(() => null);
+  if (!res?.ok) return;
+  seasons = (await res.json()).seasons;
+  seasonsRange = range;
+  if (board) render();
+}
+function focusBrand() {
+  const personal = brands.find((b) => b.kind === 'personal')?.id ?? null;
+  const [kind, id] = focus.split(/:(.*)/s);
+  if (kind === 'brand') return id && id !== 'null' ? id : (id === '' ? personal : null);
+  if (kind === 'channel') return destOf(id)?.brandId ?? personal;
+  return null;
+}
+const shownSeasons = () => seasonsForBrand(seasons, focusBrand());
+const shortDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+function seasonChips(date) {
+  const m = seasonMarks(date, shownSeasons());
+  return [...m.draftBy.map((n) => el('p', { className: 'draft-by', textContent: `Draft by · ${n}` })),
+    ...m.during.map((n) => el('p', { className: 'season', textContent: n, title: n }))];
+}
+function renderComingUp() {
+  const list = seasonsComingUp(shownSeasons(), board.weekOf);
+  $('coming-up').hidden = !list.length;
+  $('coming-up').replaceChildren(el('h3', { textContent: 'Get ahead' }), el('div', { className: 'strip' }, ...list.map((s) => {
+    const late = s.draftBy < board.weekOf;
+    return el('div', { className: `ahead${late ? ' late' : ''}` },
+      el('strong', { textContent: s.name }),
+      el('span', { textContent: `${shortDay(s.start)} to ${shortDay(s.end)}` }),
+      el('span', { className: 'when', textContent: late ? `Draft by ${shortDay(s.draftBy)}, already passed` : `Draft posts by ${shortDay(s.draftBy)}` }),
+      ...(s.sourceUrl ? [el('a', { href: s.sourceUrl, target: '_blank', rel: 'noopener noreferrer', textContent: 'Source' })] : []));
+  })));
+}
+
 async function loadBrands() {
   const res = await fetch('/api/brands').catch(() => null);
   if (res?.ok) brands = (await res.json()).brands;
@@ -59,6 +99,7 @@ async function load(week = weekRef) {
   if (!res.ok) return showError(body.error);
   setBoard(body);
   render();
+  loadSeasons(body.weekOf);
 }
 
 // One screen at a time: the address bar says which.
@@ -221,6 +262,7 @@ function render() {
       bar,
     );
   }
+  renderComingUp();
   renderMode();
   renderAddSite();
   renderSites();
@@ -465,7 +507,7 @@ for (const b of $('range').querySelectorAll('button')) {
   b.addEventListener('click', () => { range = b.dataset.range; renderCalendar(); });
 }
 $('month-prev').addEventListener('click', () => { month = shiftMonth(month, -1); loadMonth(); });
-$('month-next').addEventListener('click', () => { month = shiftMonth(month, 1); loadMonth(); });
+$('month-next').addEventListener('click', () => { month = shiftMonth(month, 1); loadSeasons(`${month}-01`); loadMonth(); });
 
 async function loadMonth() {
   const res = await fetch(`/api/calendar?month=${month}`);
@@ -478,6 +520,7 @@ async function loadMonth() {
     ...['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => el('p', { className: 'month-head', textContent: d })),
     ...grid.weeks.flat().map((d) => dropZone(el('div', { className: `mday${d.inMonth ? '' : ' out'}${d.date === today ? ' today' : ''}` },
       el('p', { className: 'mday-n', textContent: String(d.day) }),
+      ...seasonChips(d.date),
       ...d.cuts.slice(0, 4).map((c) => {
         const a = el('a', { className: `mchip ${tabOf(c)}`, href: `#cut/${c.id}`, draggable: c.status === 'approved', title: preview(c.text, 120) },
           el('span', { className: `dot ${dotOf(c.platform)}` }), el('span', { textContent: `${c.time} ${nameOf(c.platform)}` }));
@@ -515,6 +558,7 @@ function renderCalendar() {
   $('calendar').hidden = false;
   $('calendar').replaceChildren(...days.map((d) => dropZone(el('div', { className: `day${d.date === today ? ' today' : ''}` },
     el('p', { className: 'day-label', textContent: d.label }),
+    ...seasonChips(d.date),
     ...(d.cuts.length ? d.cuts.map(chip) : [el('p', { className: 'day-empty', textContent: '·' })])), d.date)));
 }
 
