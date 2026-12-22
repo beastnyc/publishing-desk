@@ -9,6 +9,7 @@ import { checkFor, saveCheck, saveMonthly } from './check.js';
 import { approveCut, editCut, markPosted, scheduleCut, skipCut } from './cuts.js';
 import { addChannel, addDestination, destinationsOf, editDestination } from './destinations.js';
 import { loadBrands } from './brands.js';
+import { createAccounts } from './accounts.js';
 import { isDay, loadSeasons } from './seasons.js';
 import { createPublisher } from './publisher.js';
 import { createPosts } from './posts.js';
@@ -54,6 +55,7 @@ export function createServer({
   feedLookup = undefined,
   brandsFetch = fetch,
   seasonsFetch = fetch,
+  accounts = undefined,
 } = {}) {
   const wh = writingHomeClient(writingHomeUrl);
   const feedCache = new Map();
@@ -72,6 +74,7 @@ export function createServer({
   const media = mediaStore(path.join(path.dirname(store.file), 'media'));
   const loadMedia = async (cut) => Promise.all((cut.media ?? []).map(async (m) => ({ ...m, bytes: await media.read(m.file) })));
   const publisher = createPublisher({ mutate, now, adapters, loadMedia });
+  const acc = accounts ?? createAccounts({ dir: path.dirname(store.file), env: process.env, adapters });
   const unapprove = (cut) => { if (cut.status === 'approved' || cut.status === 'skipped') Object.assign(cut, { status: 'draft', approvedFingerprint: null, approvedAt: null, scheduledAt: null }); };
 
   async function api(req, res, pathname) {
@@ -123,6 +126,11 @@ export function createServer({
       if (r.live) await mutate((data) => { data.brands = r.brands; });
       return send(res, 200, r);
     }
+    if (pathname === '/api/accounts' && req.method === 'GET') return send(res, 200, await acc.status());
+    const am = pathname.match(/^\/api\/accounts\/([a-z]+)(\/check)?$/);
+    if (am && req.method === 'POST' && am[2]) return send(res, 200, await acc.check(am[1]));
+    if (am && req.method === 'POST') return send(res, 200, await acc.connect(am[1], await readJson(req)));
+    if (am && req.method === 'DELETE' && !am[2]) return send(res, 200, await acc.disconnect(am[1]));
     if (pathname === '/api/seasons' && req.method === 'GET') {
       const q = new URL(req.url, 'http://x').searchParams;
       const from = q.get('from');

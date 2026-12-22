@@ -571,3 +571,15 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .up-day, .up-post { min-width: 0; }
 .up-post { overflow: hidden; }
 .home-template .template-body { background: none; padding: 0; margin: 0; border: 0; white-space: normal; font-size: 13px; }
+
+/* ---- Connect accounts ---- */
+.accounts { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 10px; margin-bottom: 12px; }
+.acct { border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 12px 14px; display: grid; gap: 6px; align-content: start; }
+.acct p { margin: 0; }
+.acct-head { display: flex; align-items: center; gap: 8px; }
+.pill { margin-left: auto; font-size: 11px; padding: 2px 8px; border-radius: 99px; }
+.pill.on { background: #1f3326; color: var(--ok); }
+.pill.off { background: #26262b; color: var(--muted); }
+.connect-form { display: grid; gap: 10px; max-width: 34rem; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); margin-bottom: 20px; }
+.connect-form .steps { margin: 0; padding-left: 1.2rem; display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
+.connect-form .hint { margin: 0; }
