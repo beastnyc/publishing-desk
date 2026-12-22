@@ -1237,7 +1237,7 @@ const ACCOUNT_INFO = {
   bluesky: ['Bluesky', 'Connect with an app password, right here.'],
   threads: ['Threads', 'Connect with a token from a Meta developer app, right here (steps below).'],
   tiktok: ['TikTok', 'Sends posts to your TikTok drafts to finish in the app. Needs a TikTok developer app, set up on the Mini.'],
-  instagram: ['Instagram', 'Not available yet. Instagram needs the images hosted on a public web address first.'],
+  instagram: ['Instagram', 'Connect with a token from your Meta app, right here (steps below). Each post needs one JPEG photo.'],
   substack: ['Substack', 'Substack has no posting API. Use Copy and open Substack on the post instead.'],
 };
 async function loadAccounts() {
@@ -1247,7 +1247,7 @@ async function loadAccounts() {
   // Each brand connects its own account: the forms offer every channel that isn't connected yet.
   const brandName = (id) => brands.find((b) => b.id === id)?.name ?? id;
   const accountName = (a) => (a.channel ? `${ACCOUNT_INFO[a.platform][0]} · ${brandName(a.brandId)}${a.label ? ` (${a.label})` : ''}` : ACCOUNT_INFO[a.platform][0]);
-  for (const platform of ['bluesky', 'threads']) {
+  for (const platform of ['bluesky', 'threads', 'instagram']) {
     const open = list.filter((a) => a.platform === platform && !a.connected);
     const form = $(`connect-${platform}`);
     form.hidden = !open.length;
@@ -1266,6 +1266,7 @@ async function loadAccounts() {
       if (a.expiresAt) {
         lines.push(el('p', { className: 'hint', textContent: `Token good until ${new Date(a.expiresAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}. It renews itself every week.` }));
       }
+      if (a.photoLinkReady === false) lines.push(el('p', { className: 'connect-status bad', textContent: 'Posting waits until the photo link is set up. Until then, post Instagram yourself.' }));
       if (a.renewError) lines.push(el('p', { className: 'connect-status bad', textContent: `Last renewal failed: ${a.renewError}. Paste a new token to fix it.` }));
       if (a.source === 'desk') {
         const test = el('button', { type: 'button', textContent: 'Test again' });
@@ -1324,6 +1325,19 @@ $('connect-threads').addEventListener('submit', async (event) => {
   const ok = await accountCall('POST', `/api/accounts/${f.channel.value || 'threads'}`, { token: f.token.value, appSecret: f.appSecret.value }, 'threads-status');
   f.token.value = '';
   f.appSecret.value = '';
+  button.disabled = false;
+  button.textContent = 'Test and connect';
+  if (ok) notify(`Saved. Connected as @${ok.handle}. Nothing was posted.`);
+});
+$('connect-instagram').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const f = event.target;
+  const button = f.querySelector('button[type=submit]');
+  button.disabled = true;
+  button.textContent = 'Testing…';
+  $('instagram-status').textContent = '';
+  const ok = await accountCall('POST', `/api/accounts/${f.channel.value || 'instagram'}`, { token: f.token.value }, 'instagram-status');
+  f.token.value = '';
   button.disabled = false;
   button.textContent = 'Test and connect';
   if (ok) notify(`Saved. Connected as @${ok.handle}. Nothing was posted.`);

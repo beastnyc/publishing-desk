@@ -264,6 +264,20 @@
         <p class="hint">This checks the token by reading your Threads username. It doesn't post anything. Once connected, the token renews itself every week.</p>
         <p id="threads-status" role="status" class="connect-status"></p>
       </form>
+      <form id="connect-instagram" class="connect-form" hidden>
+        <label class="which">Connect Instagram for <select name="channel"></select></label>
+        <ol class="steps">
+          <li>Make the Instagram account a <strong>professional</strong> account (Creator or Business) in Instagram's settings, under Account type and tools.</li>
+          <li>In your Meta app (the same app as Threads is fine), add the Instagram use case and the instagram_business_basic and instagram_business_content_publish permissions.</li>
+          <li>Go to App roles, then Roles, then Add People, and add the account as an <strong>Instagram Tester</strong>. Accept the invite in Instagram on the web, under Apps and websites, Tester invites.</li>
+          <li>In the app, open Instagram, then API setup with Instagram business login, and press <strong>Generate token</strong> next to the account. Sign in, then copy the token.</li>
+          <li>Paste it below. It lasts 60 days and renews itself every week.</li>
+        </ol>
+        <label>Instagram access token <input type="password" name="token" placeholder="Paste the token" autocomplete="off" required></label>
+        <button type="submit" class="primary">Test and connect</button>
+        <p class="hint">This checks the token by reading the username. It doesn't post anything. Each Instagram post needs one JPEG photo.</p>
+        <p id="instagram-status" role="status" class="connect-status"></p>
+      </form>
       <h2>Posting times</h2>
       <p class="hint">Add to queue puts an approved post in its channel's next open time. Times are New York time.</p>
       <div id="posting-times"></div>

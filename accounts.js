@@ -6,6 +6,7 @@ import { readFile, writeFile, rename, chmod, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { blueskyAdapter } from './publishers/bluesky.js';
 import { threadsAdapter } from './publishers/threads.js';
+import { instagramAdapter, IG_BASE } from './publishers/instagram.js';
 import { InputError } from './errors.js';
 
 const PLATFORMS = ['bluesky', 'threads', 'tiktok', 'instagram', 'substack'];
@@ -16,7 +17,7 @@ const DAY = 86_400_000;
 const THREADS = 'https://graph.threads.net';
 const RENEW_EVERY_DAYS = 7; // Meta lets a 60-day token be renewed once it is a day old; weekly keeps it far from expiring.
 
-export function createAccounts({ dir, env = {}, adapters = {}, fetchImpl = fetch, now = () => new Date(), service = 'https://bsky.social', channels = async () => [] }) {
+export function createAccounts({ dir, env = {}, adapters = {}, fetchImpl = fetch, now = () => new Date(), service = 'https://bsky.social', channels = async () => [], photoLink = null }) {
   const file = path.join(dir, 'accounts.json');
 
   async function load() {
@@ -45,11 +46,20 @@ export function createAccounts({ dir, env = {}, adapters = {}, fetchImpl = fetch
 
   // Logins are kept per channel: 'bluesky' and 'threads' are your own, and a brand's channel
   // (like 'bluesky-myhyperfix-org') has its own. A post only ever goes out through its own channel's login.
-  const CONNECTABLE = ['bluesky', 'threads'];
+  const CONNECTABLE = ['bluesky', 'threads', 'instagram'];
+  // Threads and Instagram both use 60-day Meta tokens that the Desk renews weekly.
+  const TOKEN_PLATFORMS = {
+    threads: { name: 'Threads', me: (t) => threadsGet('/v1.0/me', { fields: 'id,username', access_token: t }).then((m) => ({ id: m.id, username: m.username })),
+      refresh: (t) => threadsGet('/refresh_access_token', { grant_type: 'th_refresh_token', access_token: t }) },
+    instagram: { name: 'Instagram', me: (t) => metaGet('Instagram', `${IG_BASE}/me`, { fields: 'user_id,username', access_token: t }).then((m) => ({ id: m.user_id, username: m.username })),
+      refresh: (t) => metaGet('Instagram', 'https://graph.instagram.com/refresh_access_token', { grant_type: 'ig_refresh_token', access_token: t }) },
+  };
   const bskyOn = (key, b) => { adapters[key] = blueskyAdapter({ handle: b.handle, appPassword: b.appPassword, service, fetchImpl }); };
   const threadsOn = (key, t) => { adapters[key] = threadsAdapter({ token: t.token, fetchImpl }); };
+  const instagramOn = (key, t) => { adapters[key] = instagramAdapter({ token: t.token, userId: t.id, fetchImpl, photoLink }); };
   const platformOfSaved = (key, entry) => entry.platform ?? key;
-  const turnOn = (key, entry) => (platformOfSaved(key, entry) === 'threads' ? threadsOn : bskyOn)(key, entry);
+  const ON = { bluesky: bskyOn, threads: threadsOn, instagram: instagramOn };
+  const turnOn = (key, entry) => ON[platformOfSaved(key, entry)]?.(key, entry);
 
   async function brandChannels() {
     try { return (await channels()).filter((c) => c.id !== c.platform && CONNECTABLE.includes(c.platform)); } catch { return []; }
@@ -62,16 +72,16 @@ export function createAccounts({ dir, env = {}, adapters = {}, fetchImpl = fetch
     return { platform: ch.platform, brandId: ch.brandId ?? null };
   }
 
-  async function threadsGet(pathname, params) {
+  async function metaGet(name, url, params) {
     let res;
     try {
-      res = await fetchImpl(`${THREADS}${pathname}?${new URLSearchParams(params)}`, { signal: AbortSignal.timeout(15_000) });
-    } catch { throw new InputError(502, 'Could not reach Threads from the Mini. Try again in a minute.'); }
+      res = await fetchImpl(`${url}?${new URLSearchParams(params)}`, { signal: AbortSignal.timeout(15_000) });
+    } catch { throw new InputError(502, `Could not reach ${name} from the Mini. Try again in a minute.`); }
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) throw new InputError(400, `Threads said: ${json.error?.message || res.status}`);
+    if (!res.ok) throw new InputError(400, `${name} said: ${json.error?.message || res.status}`);
     return json;
   }
-  const threadsMe = (token) => threadsGet('/v1.0/me', { fields: 'id,username', access_token: token });
+  const threadsGet = (pathname, params) => metaGet('Threads', `${THREADS}${pathname}`, params);
 
   // A login saved here switches publishing on at startup.
   const ready = load().then((data) => {
@@ -79,8 +89,8 @@ export function createAccounts({ dir, env = {}, adapters = {}, fetchImpl = fetch
   }).catch(() => {});
 
   function row(platform, entry) {
-    if (platform === 'threads') {
-      return { platform, connected: true, handle: entry.username, source: 'desk', checkedAt: entry.checkedAt ?? null, expiresAt: entry.expiresAt, renewedAt: entry.refreshedAt ?? null, renewError: entry.renewError ?? null };
+    if (TOKEN_PLATFORMS[platform]) {
+      return { platform, connected: true, ...(platform === 'instagram' ? { photoLinkReady: Boolean(photoLink) } : {}), handle: entry.username, source: 'desk', checkedAt: entry.checkedAt ?? null, expiresAt: entry.expiresAt, renewedAt: entry.refreshedAt ?? null, renewError: entry.renewError ?? null };
     }
     return { platform, connected: true, handle: entry.handle, source: 'desk', checkedAt: entry.checkedAt ?? null };
   }
@@ -114,15 +124,15 @@ export function createAccounts({ dir, env = {}, adapters = {}, fetchImpl = fetch
   function refuseShared(data, key, platform, who) {
     for (const [k, e] of Object.entries(data)) {
       if (k === key || !e || platformOfSaved(k, e) !== platform) continue;
-      const same = platform === 'threads' ? e.id && e.id === who : e.handle === who;
+      const same = TOKEN_PLATFORMS[platform] ? e.id && e.id === who : e.handle === who;
       if (same) throw new InputError(409, 'That account is already connected to another channel. Each brand needs its own account.');
     }
   }
 
   async function connectOnce(key, body = {}) {
     const { platform } = await resolve(key);
-    if (platform === 'threads') return connectThreads(key, body);
-    if (platform !== 'bluesky') throw new InputError(400, 'Only Bluesky and Threads can be connected from here so far');
+    if (TOKEN_PLATFORMS[platform]) return connectToken(key, platform, body);
+    if (platform !== 'bluesky') throw new InputError(400, 'Only Bluesky, Threads and Instagram can be connected from here so far');
     const handle = String(body.handle ?? '').trim().replace(/^@/, '').toLowerCase();
     const appPassword = String(body.appPassword ?? '').trim();
     if (!HANDLE.test(handle)) throw new InputError(400, 'Enter your Bluesky handle, like biancaeast.com or name.bsky.social');
@@ -138,45 +148,48 @@ export function createAccounts({ dir, env = {}, adapters = {}, fetchImpl = fetch
     return one(key);
   }
 
-  // Threads: paste a token. With the app secret, a 1-hour token is swapped for a 60-day one
-  // (the secret is used once and not kept).
-  async function connectThreads(key, body) {
+  // Threads and Instagram: paste a token. Threads tokens from the Graph API Explorer may last an hour:
+  // with the app secret they're swapped for a 60-day one (the secret is used once and not kept).
+  // Instagram's "Generate token" in the app dashboard already gives a 60-day token.
+  async function connectToken(key, platform, body) {
+    const P = TOKEN_PLATFORMS[platform];
     let token = String(body.token ?? '').trim();
-    const appSecret = String(body.appSecret ?? '').trim();
-    if (token.length < 40 || /\s/.test(token)) throw new InputError(400, 'Paste the whole Threads access token. It is a long string with no spaces.');
+    const appSecret = platform === 'threads' ? String(body.appSecret ?? '').trim() : '';
+    if (token.length < 40 || /\s/.test(token)) throw new InputError(400, `Paste the whole ${P.name} access token. It is a long string with no spaces.`);
     let expiresIn = 60 * 86400;
     if (appSecret) {
       const ex = await threadsGet('/access_token', { grant_type: 'th_exchange_token', client_secret: appSecret, access_token: token });
       token = ex.access_token;
       if (Number(ex.expires_in) > 0) expiresIn = Number(ex.expires_in);
     }
-    const me = await threadsMe(token);
+    const me = await P.me(token);
     const at = now();
     const data = await load();
-    refuseShared(data, key, 'threads', me.id);
-    data[key] = { ...(key === 'threads' ? {} : { platform: 'threads' }), token, username: me.username ?? null, id: me.id ?? null, connectedAt: at.toISOString(), checkedAt: at.toISOString(),
+    refuseShared(data, key, platform, me.id);
+    data[key] = { ...(key === platform ? {} : { platform }), token, username: me.username ?? null, id: me.id ?? null, connectedAt: at.toISOString(), checkedAt: at.toISOString(),
       expiresAt: new Date(at.getTime() + expiresIn * 1000).toISOString(), refreshedAt: null, renewError: null };
     await save(data);
-    threadsOn(key, data[key]);
+    turnOn(key, data[key]);
     return one(key);
   }
 
-  // Run every few hours: renews each Threads token about weekly, so none reaches its 60 days.
+  // Run every few hours: renews each Threads and Instagram token about weekly, so none reaches its 60 days.
   async function renewDue() {
     const data = await load();
     let changed = false;
     for (const [key, t] of Object.entries(data)) {
-      if (!t || platformOfSaved(key, t) !== 'threads') continue;
+      const P = t && TOKEN_PLATFORMS[platformOfSaved(key, t)];
+      if (!P) continue;
       const last = Date.parse(t.refreshedAt ?? t.connectedAt);
       if (now().getTime() - last < RENEW_EVERY_DAYS * DAY) continue;
       changed = true;
       try {
-        const r = await threadsGet('/refresh_access_token', { grant_type: 'th_refresh_token', access_token: t.token });
+        const r = await P.refresh(t.token);
         t.token = r.access_token;
         t.refreshedAt = now().toISOString();
         t.expiresAt = new Date(now().getTime() + (Number(r.expires_in) > 0 ? Number(r.expires_in) : 60 * 86400) * 1000).toISOString();
         t.renewError = null;
-        threadsOn(key, t);
+        turnOn(key, t);
       } catch (err) {
         t.renewError = err.message;
         console.warn(`accounts: ${key} renewal failed: ${err.message}`);
@@ -189,8 +202,9 @@ export function createAccounts({ dir, env = {}, adapters = {}, fetchImpl = fetch
     const data = await load();
     const e = data[key];
     if (!e) return one(key);
-    if (platformOfSaved(key, e) === 'threads') {
-      const me = await threadsMe(e.token);
+    const P = TOKEN_PLATFORMS[platformOfSaved(key, e)];
+    if (P) {
+      const me = await P.me(e.token);
       e.username = me.username ?? e.username;
     } else {
       await signIn(e.handle, e.appPassword);
