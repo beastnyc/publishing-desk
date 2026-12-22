@@ -33,11 +33,13 @@
     <p class="grp">Brands</p>
     <nav id="channel-list" class="channels" aria-label="This week's channels"></nav>
     <nav class="views bottom" aria-label="Settings">
+      <a href="#sites/accounts" data-view="sites"><svg class="i"><use href="#i-chat"/></svg>Connect accounts</a>
       <a href="#sites" data-view="sites"><svg class="i"><use href="#i-settings"/></svg>Settings</a>
     </nav>
   </aside>
   <main>
     <p id="error" role="alert" hidden></p>
+    <p id="toast" role="status" aria-live="polite" hidden></p>
 
     <section id="view-home" data-view="home">
       <div id="home-stats" class="home-stats">
@@ -56,7 +58,7 @@
             <div class="ghost-comment" aria-hidden="true"><i></i><b></b><b class="short"></b></div>
             <p class="strong">No comments to show yet</p>
             <p class="hint">Replies to your posts will show here once your channels are connected. That comes later, with the accounts.</p>
-            <a class="btn" href="#sites">See channels</a>
+            <a class="btn" href="#sites/accounts">Connect accounts</a>
           </div>
         </section>
       </div>
@@ -232,7 +234,7 @@
     </section>
 
     <section id="view-sites" data-view="sites" hidden>
-      <h2>Connect accounts</h2>
+      <h2 id="connect-accounts">Connect accounts</h2>
       <p class="hint">Connected accounts post on their own at the scheduled time, but only posts you approved, with the exact text you approved. Logins stay on the Mini and are never shown again here.</p>
       <div id="accounts" class="accounts"></div>
       <form id="connect-bluesky" class="connect-form" hidden>
@@ -245,6 +247,7 @@
         <label>App password <input type="password" name="appPassword" placeholder="xxxx-xxxx-xxxx-xxxx" autocomplete="off" required></label>
         <button type="submit" class="primary">Test and connect</button>
         <p class="hint">This signs in once to check the login. It doesn't post anything.</p>
+        <p id="connect-status" role="status" class="connect-status"></p>
       </form>
       <h2>Posting times</h2>
       <p class="hint">Add to queue puts an approved post in its channel's next open time. Times are New York time.</p>

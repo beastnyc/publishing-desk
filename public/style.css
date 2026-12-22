@@ -138,7 +138,7 @@ details .cut, details .site, details .idea { background: var(--bg); }
 
 /* Notices */
 .warn { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--mochi); font-size: 14px; }
-#error { margin-top: 16px; padding: 10px 12px; border-radius: 12px; background: var(--danger); color: #fff; font-weight: 600; }
+#error { position: sticky; top: 8px; z-index: 20; margin-top: 16px; padding: 10px 12px; border-radius: 12px; background: var(--danger); color: #fff; font-weight: 600; }
 #check-saved { color: var(--muted); font-size: 14px; }
 
 /* Platform cards: name and status on one line, format underneath */
@@ -583,3 +583,9 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .connect-form { display: grid; gap: 10px; max-width: 34rem; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); margin-bottom: 20px; }
 .connect-form .steps { margin: 0; padding-left: 1.2rem; display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
 .connect-form .hint { margin: 0; }
+
+/* ---- Save feedback ---- */
+#toast { position: fixed; right: 24px; bottom: 24px; z-index: 50; margin: 0; padding: 10px 14px; border-radius: 10px; background: #1f3326; color: var(--ok); border: 1px solid #2d4a36; font-weight: 600; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+.connected-as { color: var(--ok); font-weight: 600; }
+.connect-status { margin: 0; font-size: 13px; }
+.connect-status.bad { color: #f6a5b0; }
