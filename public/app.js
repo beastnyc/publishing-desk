@@ -87,6 +87,15 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+// A short "Saved" note in the corner, so every save shows it worked.
+let toastTimer = null;
+function notify(message) {
+  $('toast').textContent = message;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, 3500);
+}
+
 function showError(message) {
   $('error').textContent = message;
   $('error').hidden = !message;
@@ -108,8 +117,10 @@ function show() {
   showError('');
   const view = route.view;
   for (const section of document.querySelectorAll('main > section[data-view]')) section.hidden = section.dataset.view !== view;
+  const exact = [...document.querySelectorAll('#sidebar a[data-view]')].some((l) => l.getAttribute('href') === location.hash && l.getAttribute('href').includes('/'));
   for (const link of document.querySelectorAll('#sidebar a[data-view]')) {
-    const on = link.dataset.view === view;
+    const href = link.getAttribute('href');
+    const on = link.dataset.view === view && (exact ? href === location.hash : !href.includes('/'));
     link.classList.toggle('on', on);
     if (on) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
@@ -118,7 +129,8 @@ function show() {
   if (view === 'cut') renderCutDetail();
   if (view === 'check') loadCheck();
   if (view === 'home') renderHome();
-  window.scrollTo(0, 0);
+  if (location.hash === '#sites/accounts') setTimeout(() => $('connect-accounts').scrollIntoView({ block: 'start' }), 0);
+  else window.scrollTo(0, 0);
 }
 
 function renderChannels() {
@@ -438,6 +450,7 @@ function renderPostingTimes() {
       if (!res.ok) return showError(json.error);
       if (Object.keys(json).length) postingTimes[d.id] = json; else delete postingTimes[d.id];
       renderPostingTimes();
+      notify(`Saved posting times for ${channelLabel(d)}`);
     };
     const chips = Object.entries(sched).flatMap(([day, times]) => times.map((t) => {
       const x = el('button', { type: 'button', className: 'chip-x', textContent: '×' });
@@ -870,6 +883,7 @@ $('new-channel').addEventListener('submit', async (event) => {
   board.destinations = [...board.destinations, json];
   event.target.handle.value = '';
   render();
+  notify(`Added ${channelLabel(json)}`);
 });
 
 async function editSite(id, changes) {
@@ -883,6 +897,7 @@ async function editSite(id, changes) {
   if (!res.ok) return showError(json.error);
   board.destinations = board.destinations.map((d) => (d.id === json.id ? json : d));
   render();
+  notify(changes.active === false ? `Removed ${json.name}` : `Saved ${channelLabel(json)}`);
 }
 
 $('new-site').addEventListener('submit', async (event) => {
@@ -899,6 +914,7 @@ $('new-site').addEventListener('submit', async (event) => {
   board.destinations.push(json);
   form.reset();
   render();
+  notify(`Added ${json.name}`);
 });
 
 const KIND = { post: 'Post idea', image: 'Image idea', trending: 'Trending' };
@@ -1234,17 +1250,19 @@ async function loadAccounts() {
     const state = el('span', { className: `pill ${a.connected ? 'on' : 'off'}`, textContent: a.connected ? 'Connected' : 'Not connected' });
     const lines = [el('p', { className: 'acct-head' }, el('span', { className: `dot ${a.platform}` }), el('strong', { textContent: name }), state)];
     if (a.connected) {
-      lines.push(el('p', { className: 'hint', textContent: [a.handle ? `As @${a.handle}` : null, a.source === 'mini' ? 'Set up on the Mini' : null,
+      lines.push(el('p', { className: 'connected-as', textContent: a.handle ? `Connected as @${a.handle}` : 'Connected' }));
+      lines.push(el('p', { className: 'hint', textContent: [ a.source === 'mini' ? 'Set up on the Mini' : null,
         a.checkedAt ? `Checked ${new Date(a.checkedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}` : null].filter(Boolean).join(' · ') }));
       if (a.source === 'desk') {
         const test = el('button', { type: 'button', textContent: 'Test again' });
         test.addEventListener('click', async () => {
           test.disabled = true;
-          if (await accountCall('POST', `/api/accounts/${a.platform}/check`)) return;
-          test.disabled = false;
+          const r = await accountCall('POST', `/api/accounts/${a.platform}/check`);
+          if (r) notify(`Bluesky sign-in still works as @${r.handle}. Nothing was posted.`);
+          else test.disabled = false;
         });
         const off = el('button', { type: 'button', textContent: 'Disconnect' });
-        off.addEventListener('click', () => accountCall('DELETE', `/api/accounts/${a.platform}`));
+        off.addEventListener('click', async () => { if (await accountCall('DELETE', `/api/accounts/${a.platform}`)) notify('Bluesky disconnected. Nothing will post there.'); });
         lines.push(el('div', { className: 'actions' }, test, off));
       }
     } else {
@@ -1255,11 +1273,17 @@ async function loadAccounts() {
 }
 async function accountCall(method, url, body = null) {
   showError('');
-  const res = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) { showError(json.error || 'That did not work'); return false; }
+  const res = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined }).catch(() => null);
+  const json = res ? await res.json().catch(() => ({})) : {};
+  if (!res?.ok) {
+    const msg = `Not saved: ${json.error || 'could not reach Publishing Desk'}`;
+    $('connect-status').textContent = msg;
+    $('connect-status').className = 'connect-status bad';
+    showError(msg);
+    return null;
+  }
   await loadAccounts();
-  return true;
+  return json;
 }
 $('connect-bluesky').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -1267,7 +1291,9 @@ $('connect-bluesky').addEventListener('submit', async (event) => {
   const button = f.querySelector('button[type=submit]');
   button.disabled = true;
   button.textContent = 'Testing…';
+  $('connect-status').textContent = '';
   const ok = await accountCall('POST', '/api/accounts/bluesky', { handle: f.handle.value, appPassword: f.appPassword.value });
+  if (ok) notify(`Saved. Connected as @${ok.handle}. Nothing was posted.`);
   f.appPassword.value = '';
   button.disabled = false;
   button.textContent = 'Test and connect';

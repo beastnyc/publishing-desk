@@ -55,7 +55,15 @@ export function createAccounts({ dir, env = {}, adapters = {}, fetchImpl = fetch
   }
   const one = async (platform) => (await status()).find((a) => a.platform === platform);
 
+  // Refusals are logged (reason only, never the password) so a failed try can be traced on the Mini.
   async function connect(platform, body = {}) {
+    try { return await connectOnce(platform, body); } catch (err) {
+      console.warn(`accounts: ${platform} not connected: ${err.message}`);
+      throw err;
+    }
+  }
+
+  async function connectOnce(platform, body = {}) {
     if (platform !== 'bluesky') throw new InputError(400, 'Only Bluesky can be connected from here so far');
     const handle = String(body.handle ?? '').trim().replace(/^@/, '').toLowerCase();
     const appPassword = String(body.appPassword ?? '').trim();

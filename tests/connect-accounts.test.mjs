@@ -107,7 +107,7 @@ test('API: GET /api/accounts, POST /api/accounts/bluesky, /check, DELETE', async
 
 test('Settings has a Connect accounts section with steps and a password field', async () => {
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.match(html, /<section id="view-sites"[\s\S]*<h2>Connect accounts<\/h2>[\s\S]*id="accounts"/);
+  assert.match(html, /<section id="view-sites"[\s\S]*<h2[^>]*>Connect accounts<\/h2>[\s\S]*id="accounts"/);
   assert.match(html, /<form id="connect-bluesky"[\s\S]*name="handle"[\s\S]*type="password" name="appPassword"[^>]*autocomplete="off"/);
   assert.match(html, /App passwords/);
 });

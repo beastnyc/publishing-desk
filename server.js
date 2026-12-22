@@ -376,7 +376,8 @@ export function createServer({
       }
       const file = req.method === 'GET' && STATIC[pathname];
       if (file) {
-        res.writeHead(200, { 'content-type': file[1] });
+        // no-cache: the browser checks for a newer copy every time, so updates show without a hard refresh.
+        res.writeHead(200, { 'content-type': file[1], 'cache-control': 'no-cache' });
         return res.end(await readFile(new URL(file[0], PUBLIC)));
       }
       res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
