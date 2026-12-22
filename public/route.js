@@ -234,3 +234,22 @@ export function focusSet(groups, focus) {
   const g = kind === 'brand' ? groups.find((x) => String(x.id) === id) : null;
   return g ? new Set(g.channels.map((c) => c.id)) : null;
 }
+
+// ---- Events and seasons from PR Desk ----
+export function seasonMarks(date, seasons) {
+  return {
+    during: seasons.filter((s) => s.start <= date && date <= s.end).map((s) => s.name),
+    draftBy: seasons.filter((s) => s.draftBy === date).map((s) => s.name),
+  };
+}
+
+// Seasons to get ahead on: draft-by within 8 weeks of this week, and not over yet.
+export function seasonsComingUp(seasons, weekOf, weeks = 8) {
+  const until = new Date(Date.parse(`${weekOf}T12:00:00Z`) + weeks * 7 * 86_400_000).toISOString().slice(0, 10);
+  return seasons.filter((s) => s.draftBy <= until && s.end >= weekOf).sort((a, b) => a.draftBy.localeCompare(b.draftBy));
+}
+
+// A brand sees its own seasons plus the ones for every brand (no brandIds). null = all.
+export function seasonsForBrand(seasons, brandId) {
+  return brandId ? seasons.filter((s) => !s.brandIds?.length || s.brandIds.includes(brandId)) : seasons;
+}

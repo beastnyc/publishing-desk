@@ -516,3 +516,15 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .brand-block li .cname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brand-block li select { width: auto; flex: 0 1 9rem; min-width: 0; padding: 3px 6px; font-size: 12px; }
 #new-channel { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 20px; }
+
+/* ---- Events and seasons from PR Desk ---- */
+#coming-up { margin: 4px 0 14px; }
+#coming-up h3 { margin: 0 0 6px; }
+.ahead { display: grid; gap: 2px; min-width: 13rem; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--pink); border-radius: 10px; background: var(--card); font-size: 13px; }
+.ahead span { color: var(--muted); }
+.ahead .when { color: var(--pink); }
+.ahead.late .when { color: #f6a5b0; }
+.ahead a { color: var(--accent); font-size: 12px; text-decoration: none; }
+.season, .draft-by { margin: 0 0 4px; padding: 2px 6px; border-radius: 5px; font-size: 11px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.season { background: #2a2230; color: #f3c6d2; }
+.draft-by { background: var(--accent-bg); color: var(--accent); font-weight: 600; }

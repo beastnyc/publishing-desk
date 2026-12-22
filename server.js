@@ -9,6 +9,7 @@ import { checkFor, saveCheck, saveMonthly } from './check.js';
 import { approveCut, editCut, markPosted, scheduleCut, skipCut } from './cuts.js';
 import { addChannel, addDestination, destinationsOf, editDestination } from './destinations.js';
 import { loadBrands } from './brands.js';
+import { isDay, loadSeasons } from './seasons.js';
 import { createPublisher } from './publisher.js';
 import { createPosts } from './posts.js';
 import { addFeed, fetchFeed, findFeed, listFeeds, removeFeed } from './feeds.js';
@@ -52,6 +53,7 @@ export function createServer({
   margot = margotFromEnv(process.env),
   feedLookup = undefined,
   brandsFetch = fetch,
+  seasonsFetch = fetch,
 } = {}) {
   const wh = writingHomeClient(writingHomeUrl);
   const feedCache = new Map();
@@ -120,6 +122,13 @@ export function createServer({
       const r = await loadBrands({ ...(await store.load()) }, brandsFetch);
       if (r.live) await mutate((data) => { data.brands = r.brands; });
       return send(res, 200, r);
+    }
+    if (pathname === '/api/seasons' && req.method === 'GET') {
+      const q = new URL(req.url, 'http://x').searchParams;
+      const from = q.get('from');
+      const to = q.get('to');
+      if (!isDay(from) || !isDay(to) || from > to) throw new InputError(400, 'from and to must be YYYY-MM-DD dates, from first');
+      return send(res, 200, await loadSeasons({ from, to }, seasonsFetch));
     }
     if (pathname === '/api/channels' && req.method === 'POST') {
       const body = await readJson(req);
