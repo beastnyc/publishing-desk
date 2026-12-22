@@ -1,4 +1,4 @@
-import { seasonMarks, seasonsComingUp, seasonsForBrand, brandGroups, focusSet, channelLabel, parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar, substackEditorUrl, publishList, expandDays, DAY_CHOICES, DAY_SHORT, composerChecks, monthGrid, shiftMonth, ideaColumns, blanksIn } from './route.js';
+import { weekStreak, postingGoal, upNext, seasonMarks, seasonsComingUp, seasonsForBrand, brandGroups, focusSet, channelLabel, parseRoute, weekHref, weekSummary, queueTabs, tabOf, previewKind, preview, PREVIEW_LIMITS, placeOnCalendar, substackEditorUrl, publishList, expandDays, DAY_CHOICES, DAY_SHORT, composerChecks, monthGrid, shiftMonth, ideaColumns, blanksIn } from './route.js';
 
 const $ = (id) => document.getElementById(id);
 const destOf = (id) => board?.destinations?.find((d) => d.id === id);
@@ -117,6 +117,7 @@ function show() {
   renderChannels();
   if (view === 'cut') renderCutDetail();
   if (view === 'check') loadCheck();
+  if (view === 'home') renderHome();
   window.scrollTo(0, 0);
 }
 
@@ -152,10 +153,11 @@ $('new-post').addEventListener('click', (event) => {
 const picked = new Set();
 let composerIdea = null;
 let fromMargot = false;
-function openComposer(idea = null) {
+function openComposer(idea = null, channel = null) {
   picked.clear();
   composerIdea = idea;
   if (idea?.destination) picked.add(idea.destination);
+  if (channel) picked.add(channel);
   $('composer-text').value = idea ? idea.text : '';
   fromMargot = false;
   $('margot-suggestion').hidden = true;
@@ -276,6 +278,7 @@ function render() {
   $('check-form').hidden = !board.week;
   if (route.view === 'cut') renderCutDetail();
   if (route.view === 'check') loadCheck();
+  if (route.view === 'home') renderHome();
 }
 
 let check = null;
@@ -1154,3 +1157,60 @@ function pullButton(cut) {
 
 loadDrafts({ quiet: true }).then(() => { if (board) render(); });
 loadBrands();
+
+// ---- Home: streak, posting goal, up next, templates, get ahead, newest ideas ----
+async function renderHome() {
+  if (!board || route.view !== 'home') return;
+  const goal = postingGoal(board.cuts);
+  $('stat-goal').textContent = `${goal.pct}%`;
+  $('stat-goal-label').firstChild.textContent = goal.total ? `Posting goal · ${goal.done} of ${goal.total}` : 'Posting goal';
+  const only = inFocus();
+  const [ins, tpl] = await Promise.all([
+    fetch('/api/insights' + (only ? `?channels=${encodeURIComponent([...only].join(','))}` : '')).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    fetch('/api/templates').then((r) => (r.ok ? r.json() : [])).catch(() => []),
+  ]);
+  $('stat-streak').textContent = String(ins ? weekStreak(ins.weeks, board.weekOf) : 0);
+
+  await loadPostingTimes();
+  const channels = Object.keys(postingTimes).filter((ch) => (postingTimes[ch] ? Object.values(postingTimes[ch]).some((t) => t.length) : false) && (!only || only.has(ch)));
+  const slots = Object.fromEntries(await Promise.all(channels.map(async (ch) => {
+    const r = await fetch(`/api/posting-times/${encodeURIComponent(ch)}/next?count=6`);
+    return [ch, r.ok ? await r.json() : []];
+  })));
+  const days = upNext(publishList(slots, board.cuts, new Date()));
+  $('up-next').replaceChildren(...(days.length ? days.map((d) => el('div', { className: 'up-day' },
+    el('p', { className: 'up-label', textContent: d.label }),
+    ...d.items.map((it) => {
+      if (!it.open) {
+        return el('a', { className: 'up-post', href: `#cut/${it.cut.id}` }, el('span', { className: `dot ${dotOf(it.channel)}` }),
+          el('span', { className: 'up-time', textContent: it.time }), el('span', { className: 'up-text', textContent: preview(it.cut.text, 90) || nameOf(it.channel) }));
+      }
+      const b = el('button', { type: 'button', className: 'up-open' }, el('span', { className: `dot ${dotOf(it.channel)}` }), `Create post · ${nameOf(it.channel)} · ${it.time}`);
+      b.addEventListener('click', () => (board.week ? openComposer(null, it.channel) : (location.hash = '#week')));
+      return b;
+    })))
+    : [el('div', { className: 'empty-tab' }, el('p', { textContent: 'No posting times yet.' }), el('a', { href: '#sites', className: 'btn', textContent: 'Set posting times' }))]));
+
+  $('home-templates').replaceChildren(...tpl.slice(0, 4).map((t) => {
+    const card = el('button', { type: 'button', className: 'home-template' },
+      el('span', { className: 'kind', textContent: t.category }), el('strong', { textContent: t.name }), el('span', { className: 'template-body', textContent: preview(t.body, 80) }));
+    card.addEventListener('click', () => (board.week ? openComposer({ text: t.body }) : showError('Plan this week first (Publish), then use a template.')));
+    return card;
+  }));
+
+  const ahead = seasonsComingUp(shownSeasons(), board.weekOf, 26).slice(0, 3);
+  $('home-ahead').replaceChildren(...(ahead.length ? ahead.map((x) => el('p', { className: 'home-line' },
+    el('strong', { textContent: x.name }), el('span', { textContent: ` ${shortDay(x.start)} to ${shortDay(x.end)} · draft by ${shortDay(x.draftBy)}` })))
+    : [el('p', { className: 'hint', textContent: 'No seasons coming up. Add them in PR Desk.' })]));
+
+  const fresh = ideas.filter((i) => i.status === 'new' || i.status === 'saved').slice(0, 3);
+  $('home-ideas').replaceChildren(...(fresh.length ? fresh.map((i) => el('a', { className: 'home-line', href: '#ideas' }, el('strong', { textContent: preview(i.text, 90) })))
+    : [el('p', { className: 'hint', textContent: 'No new ideas right now.' })]));
+}
+
+// #ideas/templates opens the Templates tab.
+function openCreateTabFromHash() {
+  if (location.hash === '#ideas/templates') document.querySelector('#create-tabs [data-create="templates"]')?.click();
+}
+window.addEventListener('hashchange', openCreateTabFromHash);
+openCreateTabFromHash();
