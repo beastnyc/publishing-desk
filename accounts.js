@@ -16,7 +16,7 @@ const DAY = 86_400_000;
 const THREADS = 'https://graph.threads.net';
 const RENEW_EVERY_DAYS = 7; // Meta lets a 60-day token be renewed once it is a day old; weekly keeps it far from expiring.
 
-export function createAccounts({ dir, env = {}, adapters = {}, fetchImpl = fetch, now = () => new Date(), service = 'https://bsky.social' }) {
+export function createAccounts({ dir, env = {}, adapters = {}, fetchImpl = fetch, now = () => new Date(), service = 'https://bsky.social', channels = async () => [] }) {
   const file = path.join(dir, 'accounts.json');
 
   async function load() {
@@ -43,9 +43,24 @@ export function createAccounts({ dir, env = {}, adapters = {}, fetchImpl = fetch
     return json;
   }
 
-  const switchOn = (b) => { adapters.bluesky = blueskyAdapter({ handle: b.handle, appPassword: b.appPassword, service, fetchImpl }); };
+  // Logins are kept per channel: 'bluesky' and 'threads' are your own, and a brand's channel
+  // (like 'bluesky-myhyperfix-org') has its own. A post only ever goes out through its own channel's login.
+  const CONNECTABLE = ['bluesky', 'threads'];
+  const bskyOn = (key, b) => { adapters[key] = blueskyAdapter({ handle: b.handle, appPassword: b.appPassword, service, fetchImpl }); };
+  const threadsOn = (key, t) => { adapters[key] = threadsAdapter({ token: t.token, fetchImpl }); };
+  const platformOfSaved = (key, entry) => entry.platform ?? key;
+  const turnOn = (key, entry) => (platformOfSaved(key, entry) === 'threads' ? threadsOn : bskyOn)(key, entry);
 
-  const threadsOn = (t) => { adapters.threads = threadsAdapter({ token: t.token, fetchImpl }); };
+  async function brandChannels() {
+    try { return (await channels()).filter((c) => c.id !== c.platform && CONNECTABLE.includes(c.platform)); } catch { return []; }
+  }
+  // Which platform a channel id is, or a refusal.
+  async function resolve(key) {
+    if (PLATFORMS.includes(key)) return { platform: key, brandId: null };
+    const ch = (await channels().catch(() => [])).find((c) => c.id === key);
+    if (!ch) throw new InputError(404, 'No such channel');
+    return { platform: ch.platform, brandId: ch.brandId ?? null };
+  }
 
   async function threadsGet(pathname, params) {
     let res;
@@ -60,52 +75,72 @@ export function createAccounts({ dir, env = {}, adapters = {}, fetchImpl = fetch
 
   // A login saved here switches publishing on at startup.
   const ready = load().then((data) => {
-    if (data.bluesky) switchOn(data.bluesky);
-    if (data.threads) threadsOn(data.threads);
+    for (const [key, entry] of Object.entries(data)) if (entry && typeof entry === 'object') turnOn(key, entry);
   }).catch(() => {});
+
+  function row(platform, entry) {
+    if (platform === 'threads') {
+      return { platform, connected: true, handle: entry.username, source: 'desk', checkedAt: entry.checkedAt ?? null, expiresAt: entry.expiresAt, renewedAt: entry.refreshedAt ?? null, renewError: entry.renewError ?? null };
+    }
+    return { platform, connected: true, handle: entry.handle, source: 'desk', checkedAt: entry.checkedAt ?? null };
+  }
 
   async function status() {
     await ready;
     const data = await load();
-    return PLATFORMS.map((platform) => {
-      if (platform === 'bluesky' && data.bluesky) return { platform, connected: true, handle: data.bluesky.handle, source: 'desk', checkedAt: data.bluesky.checkedAt ?? null };
-      if (platform === 'threads' && data.threads) {
-        const t = data.threads;
-        return { platform, connected: true, handle: t.username, source: 'desk', checkedAt: t.checkedAt ?? null, expiresAt: t.expiresAt, renewedAt: t.refreshedAt ?? null, renewError: t.renewError ?? null };
-      }
+    const own = PLATFORMS.map((platform) => {
+      if (data[platform]) return row(platform, data[platform]);
       if (platform === 'bluesky' && env.BLUESKY_HANDLE && adapters.bluesky) return { platform, connected: true, handle: env.BLUESKY_HANDLE, source: 'mini', checkedAt: null };
       if (adapters[platform]) return { platform, connected: true, handle: null, source: 'mini', checkedAt: null };
       return { platform, connected: false, handle: null, source: null, checkedAt: null };
     });
+    const brands = (await brandChannels()).map((c) => ({
+      channel: c.id, brandId: c.brandId, label: c.handle ?? null,
+      ...(data[c.id] ? row(c.platform, data[c.id]) : { platform: c.platform, connected: false, handle: null, source: null, checkedAt: null }),
+    }));
+    return [...own, ...brands];
   }
-  const one = async (platform) => (await status()).find((a) => a.platform === platform);
+  const one = async (key) => (await status()).find((a) => (a.channel ?? a.platform) === key);
 
   // Refusals are logged (reason only, never the password) so a failed try can be traced on the Mini.
-  async function connect(platform, body = {}) {
-    try { return await connectOnce(platform, body); } catch (err) {
-      console.warn(`accounts: ${platform} not connected: ${err.message}`);
+  async function connect(key, body = {}) {
+    try { return await connectOnce(key, body); } catch (err) {
+      console.warn(`accounts: ${key} not connected: ${err.message}`);
       throw err;
     }
   }
 
-  async function connectOnce(platform, body = {}) {
-    if (platform === 'threads') return connectThreads(body);
+  // One login, one channel: the same account can't post for two brands.
+  function refuseShared(data, key, platform, who) {
+    for (const [k, e] of Object.entries(data)) {
+      if (k === key || !e || platformOfSaved(k, e) !== platform) continue;
+      const same = platform === 'threads' ? e.id && e.id === who : e.handle === who;
+      if (same) throw new InputError(409, 'That account is already connected to another channel. Each brand needs its own account.');
+    }
+  }
+
+  async function connectOnce(key, body = {}) {
+    const { platform } = await resolve(key);
+    if (platform === 'threads') return connectThreads(key, body);
     if (platform !== 'bluesky') throw new InputError(400, 'Only Bluesky and Threads can be connected from here so far');
     const handle = String(body.handle ?? '').trim().replace(/^@/, '').toLowerCase();
     const appPassword = String(body.appPassword ?? '').trim();
     if (!HANDLE.test(handle)) throw new InputError(400, 'Enter your Bluesky handle, like biancaeast.com or name.bsky.social');
     if (!APP_PASSWORD.test(appPassword)) throw new InputError(400, 'That is not an app password. Make one in Bluesky (Settings, Privacy and security, App passwords): it looks like xxxx-xxxx-xxxx-xxxx. Never use your main password.');
+    const before = await load();
+    refuseShared(before, key, 'bluesky', handle);
     const session = await signIn(handle, appPassword);
     const data = await load();
-    data.bluesky = { handle: session.handle || handle, appPassword, did: session.did ?? null, connectedAt: now().toISOString(), checkedAt: now().toISOString() };
+    refuseShared(data, key, 'bluesky', session.handle || handle);
+    data[key] = { ...(key === 'bluesky' ? {} : { platform: 'bluesky' }), handle: session.handle || handle, appPassword, did: session.did ?? null, connectedAt: now().toISOString(), checkedAt: now().toISOString() };
     await save(data);
-    switchOn(data.bluesky);
-    return one('bluesky');
+    bskyOn(key, data[key]);
+    return one(key);
   }
 
   // Threads: paste a token. With the app secret, a 1-hour token is swapped for a 60-day one
   // (the secret is used once and not kept).
-  async function connectThreads(body) {
+  async function connectThreads(key, body) {
     let token = String(body.token ?? '').trim();
     const appSecret = String(body.appSecret ?? '').trim();
     if (token.length < 40 || /\s/.test(token)) throw new InputError(400, 'Paste the whole Threads access token. It is a long string with no spaces.');
@@ -118,65 +153,61 @@ export function createAccounts({ dir, env = {}, adapters = {}, fetchImpl = fetch
     const me = await threadsMe(token);
     const at = now();
     const data = await load();
-    data.threads = { token, username: me.username ?? null, id: me.id ?? null, connectedAt: at.toISOString(), checkedAt: at.toISOString(),
+    refuseShared(data, key, 'threads', me.id);
+    data[key] = { ...(key === 'threads' ? {} : { platform: 'threads' }), token, username: me.username ?? null, id: me.id ?? null, connectedAt: at.toISOString(), checkedAt: at.toISOString(),
       expiresAt: new Date(at.getTime() + expiresIn * 1000).toISOString(), refreshedAt: null, renewError: null };
     await save(data);
-    threadsOn(data.threads);
-    return one('threads');
+    threadsOn(key, data[key]);
+    return one(key);
   }
 
-  // Run every few hours: renews the Threads token about weekly, so it never reaches its 60 days.
+  // Run every few hours: renews each Threads token about weekly, so none reaches its 60 days.
   async function renewDue() {
     const data = await load();
-    const t = data.threads;
-    if (!t) return;
-    const last = Date.parse(t.refreshedAt ?? t.connectedAt);
-    if (now().getTime() - last < RENEW_EVERY_DAYS * DAY) return;
-    try {
-      const r = await threadsGet('/refresh_access_token', { grant_type: 'th_refresh_token', access_token: t.token });
-      t.token = r.access_token;
-      t.refreshedAt = now().toISOString();
-      t.expiresAt = new Date(now().getTime() + (Number(r.expires_in) > 0 ? Number(r.expires_in) : 60 * 86400) * 1000).toISOString();
-      t.renewError = null;
-      threadsOn(t);
-    } catch (err) {
-      t.renewError = err.message;
-      console.warn(`accounts: threads renewal failed: ${err.message}`);
+    let changed = false;
+    for (const [key, t] of Object.entries(data)) {
+      if (!t || platformOfSaved(key, t) !== 'threads') continue;
+      const last = Date.parse(t.refreshedAt ?? t.connectedAt);
+      if (now().getTime() - last < RENEW_EVERY_DAYS * DAY) continue;
+      changed = true;
+      try {
+        const r = await threadsGet('/refresh_access_token', { grant_type: 'th_refresh_token', access_token: t.token });
+        t.token = r.access_token;
+        t.refreshedAt = now().toISOString();
+        t.expiresAt = new Date(now().getTime() + (Number(r.expires_in) > 0 ? Number(r.expires_in) : 60 * 86400) * 1000).toISOString();
+        t.renewError = null;
+        threadsOn(key, t);
+      } catch (err) {
+        t.renewError = err.message;
+        console.warn(`accounts: ${key} renewal failed: ${err.message}`);
+      }
     }
-    await save(data);
+    if (changed) await save(data);
   }
 
-  async function check(platform) {
-    if (platform === 'threads') {
-      const data = await load();
-      if (!data.threads) return one(platform);
-      const me = await threadsMe(data.threads.token);
-      data.threads.username = me.username ?? data.threads.username;
-      data.threads.checkedAt = now().toISOString();
-      await save(data);
-      return one(platform);
-    }
+  async function check(key) {
     const data = await load();
-    if (platform !== 'bluesky' || !data.bluesky) return one(platform);
-    await signIn(data.bluesky.handle, data.bluesky.appPassword);
-    data.bluesky.checkedAt = now().toISOString();
+    const e = data[key];
+    if (!e) return one(key);
+    if (platformOfSaved(key, e) === 'threads') {
+      const me = await threadsMe(e.token);
+      e.username = me.username ?? e.username;
+    } else {
+      await signIn(e.handle, e.appPassword);
+    }
+    e.checkedAt = now().toISOString();
     await save(data);
-    return one('bluesky');
+    return one(key);
   }
 
-  async function disconnect(platform) {
+  async function disconnect(key) {
     const data = await load();
-    if (platform === 'bluesky' && data.bluesky) {
-      delete data.bluesky;
+    if (data[key]) {
+      delete data[key];
       await save(data);
-      delete adapters.bluesky;
+      delete adapters[key];
     }
-    if (platform === 'threads' && data.threads) {
-      delete data.threads;
-      await save(data);
-      delete adapters.threads;
-    }
-    return one(platform);
+    return one(key);
   }
 
   return { ready, status, connect, check, disconnect, renewDue };
