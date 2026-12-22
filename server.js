@@ -10,6 +10,7 @@ import { approveCut, editCut, markPosted, scheduleCut, skipCut } from './cuts.js
 import { addChannel, addDestination, destinationsOf, editDestination } from './destinations.js';
 import { loadBrands } from './brands.js';
 import { createAccounts } from './accounts.js';
+import { createPhotoLinks } from './photo-link.js';
 import { isDay, loadSeasons } from './seasons.js';
 import { createPublisher } from './publisher.js';
 import { createPosts } from './posts.js';
@@ -56,6 +57,7 @@ export function createServer({
   brandsFetch = fetch,
   seasonsFetch = fetch,
   accounts = undefined,
+  photoLinks = undefined,
 } = {}) {
   const wh = writingHomeClient(writingHomeUrl);
   const feedCache = new Map();
@@ -74,7 +76,8 @@ export function createServer({
   const media = mediaStore(path.join(path.dirname(store.file), 'media'));
   const loadMedia = async (cut) => Promise.all((cut.media ?? []).map(async (m) => ({ ...m, bytes: await media.read(m.file) })));
   const publisher = createPublisher({ mutate, now, adapters, loadMedia });
-  const acc = accounts ?? createAccounts({ dir: path.dirname(store.file), env: process.env, adapters, channels: async () => destinationsOf(await store.load()) });
+  const photos = photoLinks ?? createPhotoLinks({ dir: path.dirname(store.file) });
+  const acc = accounts ?? createAccounts({ dir: path.dirname(store.file), env: process.env, adapters, channels: async () => destinationsOf(await store.load()), photoLink: photos.link });
   const unapprove = (cut) => { if (cut.status === 'approved' || cut.status === 'skipped') Object.assign(cut, { status: 'draft', approvedFingerprint: null, approvedAt: null, scheduledAt: null }); };
 
   async function api(req, res, pathname) {
@@ -126,6 +129,10 @@ export function createServer({
       if (r.live) await mutate((data) => { data.brands = r.brands; });
       return send(res, 200, r);
     }
+    if (pathname === '/api/photo-link' && req.method === 'GET') return send(res, 200, await photos.status());
+    if (pathname === '/api/photo-link' && req.method === 'POST') return send(res, 200, await photos.connect(await readJson(req)));
+    if (pathname === '/api/photo-link/check' && req.method === 'POST') return send(res, 200, await photos.check());
+    if (pathname === '/api/photo-link' && req.method === 'DELETE') return send(res, 200, await photos.disconnect());
     if (pathname === '/api/accounts' && req.method === 'GET') return send(res, 200, await acc.status());
     const am = pathname.match(/^\/api\/accounts\/([a-z0-9-]+)(\/check)?$/);
     if (am && req.method === 'POST' && am[2]) return send(res, 200, await acc.check(am[1]));

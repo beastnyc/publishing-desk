@@ -278,6 +278,24 @@
         <p class="hint">This checks the token by reading the username. It doesn't post anything. Each Instagram post needs one JPEG photo.</p>
         <p id="instagram-status" role="status" class="connect-status"></p>
       </form>
+      <div id="photos-card" class="acct" hidden></div>
+      <form id="connect-photos" class="connect-form" hidden>
+        <p class="strong">Instagram photo link (Cloudflare R2)</p>
+        <p class="hint">Instagram fetches each photo from a link. The Desk puts the photo in your private R2 bucket, gives Instagram a link that works for one hour, and deletes the photo once it's posted.</p>
+        <ol class="steps">
+          <li>Sign up at cloudflare.com, open <strong>R2 object storage</strong> and subscribe to R2 (it asks for a card; the first 10 GB a month are free).</li>
+          <li>Create a bucket named <strong>desk-photos</strong>. Leave public access off.</li>
+          <li>On the R2 overview, copy your <strong>Account ID</strong>. Then next to API Tokens press Manage, Create Account API token, pick <strong>Object Read &amp; Write</strong>, limit it to desk-photos, and create it.</li>
+          <li>Copy the Access Key ID and Secret Access Key (the secret is only shown once) and paste them below.</li>
+        </ol>
+        <label>Account ID <input name="accountId" autocomplete="off" required></label>
+        <label>Bucket name <input name="bucket" value="desk-photos" autocomplete="off" required></label>
+        <label>Access Key ID <input name="accessKeyId" autocomplete="off" required></label>
+        <label>Secret Access Key <input type="password" name="secretAccessKey" autocomplete="off" required></label>
+        <button type="submit" class="primary">Test and connect</button>
+        <p class="hint">The test uploads a tiny photo, reads it back and deletes it. Nothing is posted.</p>
+        <p id="photos-status" role="status" class="connect-status"></p>
+      </form>
       <h2>Posting times</h2>
       <p class="hint">Add to queue puts an approved post in its channel's next open time. Times are New York time.</p>
       <div id="posting-times"></div>
