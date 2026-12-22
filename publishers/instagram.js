@@ -22,7 +22,7 @@ export function instagramAdapter({ token, userId, fetchImpl = fetch, photoLink =
       if (photos.length > 1) throw new Error('Instagram posts from the Desk take one photo for now. Keep one, or post this one yourself.');
       if (photos[0].type !== 'image/jpeg') throw new Error('Instagram takes JPEG photos only. Swap the photo for a .jpg.');
       if (text.length > CAPTION_LIMIT) throw new Error(`${text.length.toLocaleString('en-US')} characters; Instagram captions allow 2,200`);
-      if (!photoLink) throw new Error('Instagram\'s photo link isn\'t set up yet, so this wasn\'t posted. Post it yourself for now.');
+      if (!photoLink || photoLink.ready === false) throw new Error('Instagram\'s photo link isn\'t set up yet, so this wasn\'t posted. Post it yourself for now.');
 
       const shared = await photoLink.share(photos[0]);
       try {

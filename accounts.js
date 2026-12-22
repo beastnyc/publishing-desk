@@ -90,7 +90,7 @@ export function createAccounts({ dir, env = {}, adapters = {}, fetchImpl = fetch
 
   function row(platform, entry) {
     if (TOKEN_PLATFORMS[platform]) {
-      return { platform, connected: true, ...(platform === 'instagram' ? { photoLinkReady: Boolean(photoLink) } : {}), handle: entry.username, source: 'desk', checkedAt: entry.checkedAt ?? null, expiresAt: entry.expiresAt, renewedAt: entry.refreshedAt ?? null, renewError: entry.renewError ?? null };
+      return { platform, connected: true, ...(platform === 'instagram' ? { photoLinkReady: Boolean(photoLink) && photoLink.ready !== false } : {}), handle: entry.username, source: 'desk', checkedAt: entry.checkedAt ?? null, expiresAt: entry.expiresAt, renewedAt: entry.refreshedAt ?? null, renewError: entry.renewError ?? null };
     }
     return { platform, connected: true, handle: entry.handle, source: 'desk', checkedAt: entry.checkedAt ?? null };
   }

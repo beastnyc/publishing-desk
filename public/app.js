@@ -1342,3 +1342,40 @@ $('connect-instagram').addEventListener('submit', async (event) => {
   button.textContent = 'Test and connect';
   if (ok) notify(`Saved. Connected as @${ok.handle}. Nothing was posted.`);
 });
+async function loadPhotoLink() {
+  const res = await fetch('/api/photo-link').catch(() => null);
+  if (!res?.ok) return;
+  const p = await res.json();
+  $('connect-photos').hidden = p.connected;
+  const card = $('photos-card');
+  card.hidden = !p.connected;
+  if (!p.connected) return;
+  const test = el('button', { type: 'button', textContent: 'Test again' });
+  test.addEventListener('click', async () => { test.disabled = true; if (await photoCall('POST', '/api/photo-link/check')) notify('The photo link still works. Nothing was posted.'); test.disabled = false; });
+  const off = el('button', { type: 'button', textContent: 'Disconnect' });
+  off.addEventListener('click', async () => { if (await photoCall('DELETE', '/api/photo-link')) notify('Photo link disconnected. Instagram posts will wait.'); });
+  card.replaceChildren(
+    el('p', { className: 'acct-head' }, el('span', { className: 'dot instagram' }), el('strong', { textContent: 'Instagram photo link' }), el('span', { className: 'pill on', textContent: 'Connected' })),
+    el('p', { className: 'connected-as', textContent: `Cloudflare R2 bucket ${p.bucket}` }),
+    el('p', { className: 'hint', textContent: p.checkedAt ? `Checked ${new Date(p.checkedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}` : '' }),
+    el('div', { className: 'actions' }, test, off));
+}
+async function photoCall(method, url, body = null) {
+  const r = await accountCall(method, url, body, 'photos-status');
+  await loadPhotoLink();
+  return r;
+}
+$('connect-photos').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const f = event.target;
+  const button = f.querySelector('button[type=submit]');
+  button.disabled = true;
+  button.textContent = 'Testing…';
+  $('photos-status').textContent = '';
+  const ok = await photoCall('POST', '/api/photo-link', { accountId: f.accountId.value, bucket: f.bucket.value, accessKeyId: f.accessKeyId.value, secretAccessKey: f.secretAccessKey.value });
+  f.secretAccessKey.value = '';
+  button.disabled = false;
+  button.textContent = 'Test and connect';
+  if (ok) notify('Saved. The photo link works. Nothing was posted.');
+});
+loadPhotoLink();
