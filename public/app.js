@@ -1214,3 +1214,63 @@ function openCreateTabFromHash() {
 }
 window.addEventListener('hashchange', openCreateTabFromHash);
 openCreateTabFromHash();
+
+// ---- Settings: Connect accounts ----
+const ACCOUNT_INFO = {
+  bluesky: ['Bluesky', 'Connect with an app password, right here.'],
+  threads: ['Threads', 'Needs a Meta developer token, set up on the Mini. Ask Claude when you want it.'],
+  tiktok: ['TikTok', 'Sends posts to your TikTok drafts to finish in the app. Needs a TikTok developer app, set up on the Mini.'],
+  instagram: ['Instagram', 'Not available yet. Instagram needs the images hosted on a public web address first.'],
+  substack: ['Substack', 'Substack has no posting API. Use Copy and open Substack on the post instead.'],
+};
+async function loadAccounts() {
+  const res = await fetch('/api/accounts').catch(() => null);
+  if (!res?.ok) return;
+  const list = await res.json();
+  const bluesky = list.find((a) => a.platform === 'bluesky');
+  $('connect-bluesky').hidden = bluesky.connected;
+  $('accounts').replaceChildren(...list.map((a) => {
+    const [name, how] = ACCOUNT_INFO[a.platform];
+    const state = el('span', { className: `pill ${a.connected ? 'on' : 'off'}`, textContent: a.connected ? 'Connected' : 'Not connected' });
+    const lines = [el('p', { className: 'acct-head' }, el('span', { className: `dot ${a.platform}` }), el('strong', { textContent: name }), state)];
+    if (a.connected) {
+      lines.push(el('p', { className: 'hint', textContent: [a.handle ? `As @${a.handle}` : null, a.source === 'mini' ? 'Set up on the Mini' : null,
+        a.checkedAt ? `Checked ${new Date(a.checkedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}` : null].filter(Boolean).join(' · ') }));
+      if (a.source === 'desk') {
+        const test = el('button', { type: 'button', textContent: 'Test again' });
+        test.addEventListener('click', async () => {
+          test.disabled = true;
+          if (await accountCall('POST', `/api/accounts/${a.platform}/check`)) return;
+          test.disabled = false;
+        });
+        const off = el('button', { type: 'button', textContent: 'Disconnect' });
+        off.addEventListener('click', () => accountCall('DELETE', `/api/accounts/${a.platform}`));
+        lines.push(el('div', { className: 'actions' }, test, off));
+      }
+    } else {
+      lines.push(el('p', { className: 'hint', textContent: how }));
+    }
+    return el('div', { className: 'acct' }, ...lines);
+  }));
+}
+async function accountCall(method, url, body = null) {
+  showError('');
+  const res = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) { showError(json.error || 'That did not work'); return false; }
+  await loadAccounts();
+  return true;
+}
+$('connect-bluesky').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const f = event.target;
+  const button = f.querySelector('button[type=submit]');
+  button.disabled = true;
+  button.textContent = 'Testing…';
+  const ok = await accountCall('POST', '/api/accounts/bluesky', { handle: f.handle.value, appPassword: f.appPassword.value });
+  f.appPassword.value = '';
+  button.disabled = false;
+  button.textContent = 'Test and connect';
+  if (ok) f.reset();
+});
+loadAccounts();
