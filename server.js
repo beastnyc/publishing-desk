@@ -388,6 +388,14 @@ export function createServer({
       send(res, 500, { error: 'Something went wrong on the server' });
     }
   });
+  // Keep the Threads token fresh: check every 6 hours, renew about weekly.
+  let renewTimer = null;
+  server.on('listening', () => {
+    acc.renewDue?.().catch(() => {});
+    renewTimer = setInterval(() => acc.renewDue?.().catch(() => {}), 6 * 60 * 60 * 1000);
+    renewTimer.unref();
+  });
+  server.on('close', () => clearInterval(renewTimer));
   server.publisher = publisher;
   return server;
 }

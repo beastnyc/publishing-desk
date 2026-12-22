@@ -1234,7 +1234,7 @@ openCreateTabFromHash();
 // ---- Settings: Connect accounts ----
 const ACCOUNT_INFO = {
   bluesky: ['Bluesky', 'Connect with an app password, right here.'],
-  threads: ['Threads', 'Needs a Meta developer token, set up on the Mini. Ask Claude when you want it.'],
+  threads: ['Threads', 'Connect with a token from a Meta developer app, right here (steps below).'],
   tiktok: ['TikTok', 'Sends posts to your TikTok drafts to finish in the app. Needs a TikTok developer app, set up on the Mini.'],
   instagram: ['Instagram', 'Not available yet. Instagram needs the images hosted on a public web address first.'],
   substack: ['Substack', 'Substack has no posting API. Use Copy and open Substack on the post instead.'],
@@ -1245,6 +1245,8 @@ async function loadAccounts() {
   const list = await res.json();
   const bluesky = list.find((a) => a.platform === 'bluesky');
   $('connect-bluesky').hidden = bluesky.connected;
+  const threads = list.find((a) => a.platform === 'threads');
+  $('connect-threads').hidden = threads.connected;
   $('accounts').replaceChildren(...list.map((a) => {
     const [name, how] = ACCOUNT_INFO[a.platform];
     const state = el('span', { className: `pill ${a.connected ? 'on' : 'off'}`, textContent: a.connected ? 'Connected' : 'Not connected' });
@@ -1253,16 +1255,20 @@ async function loadAccounts() {
       lines.push(el('p', { className: 'connected-as', textContent: a.handle ? `Connected as @${a.handle}` : 'Connected' }));
       lines.push(el('p', { className: 'hint', textContent: [ a.source === 'mini' ? 'Set up on the Mini' : null,
         a.checkedAt ? `Checked ${new Date(a.checkedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}` : null].filter(Boolean).join(' · ') }));
+      if (a.expiresAt) {
+        lines.push(el('p', { className: 'hint', textContent: `Token good until ${new Date(a.expiresAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}. It renews itself every week.` }));
+      }
+      if (a.renewError) lines.push(el('p', { className: 'connect-status bad', textContent: `Last renewal failed: ${a.renewError}. Paste a new token to fix it.` }));
       if (a.source === 'desk') {
         const test = el('button', { type: 'button', textContent: 'Test again' });
         test.addEventListener('click', async () => {
           test.disabled = true;
           const r = await accountCall('POST', `/api/accounts/${a.platform}/check`);
-          if (r) notify(`Bluesky sign-in still works as @${r.handle}. Nothing was posted.`);
+          if (r) notify(`${ACCOUNT_INFO[a.platform][0]} still works as @${r.handle}. Nothing was posted.`);
           else test.disabled = false;
         });
         const off = el('button', { type: 'button', textContent: 'Disconnect' });
-        off.addEventListener('click', async () => { if (await accountCall('DELETE', `/api/accounts/${a.platform}`)) notify('Bluesky disconnected. Nothing will post there.'); });
+        off.addEventListener('click', async () => { if (await accountCall('DELETE', `/api/accounts/${a.platform}`)) notify(`${ACCOUNT_INFO[a.platform][0]} disconnected. Nothing will post there.`); });
         lines.push(el('div', { className: 'actions' }, test, off));
       }
     } else {
@@ -1271,14 +1277,14 @@ async function loadAccounts() {
     return el('div', { className: 'acct' }, ...lines);
   }));
 }
-async function accountCall(method, url, body = null) {
+async function accountCall(method, url, body = null, statusId = 'connect-status') {
   showError('');
   const res = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined }).catch(() => null);
   const json = res ? await res.json().catch(() => ({})) : {};
   if (!res?.ok) {
     const msg = `Not saved: ${json.error || 'could not reach Publishing Desk'}`;
-    $('connect-status').textContent = msg;
-    $('connect-status').className = 'connect-status bad';
+    $(statusId).textContent = msg;
+    $(statusId).className = 'connect-status bad';
     showError(msg);
     return null;
   }
@@ -1300,3 +1306,17 @@ $('connect-bluesky').addEventListener('submit', async (event) => {
   if (ok) f.reset();
 });
 loadAccounts();
+$('connect-threads').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const f = event.target;
+  const button = f.querySelector('button[type=submit]');
+  button.disabled = true;
+  button.textContent = 'Testing…';
+  $('threads-status').textContent = '';
+  const ok = await accountCall('POST', '/api/accounts/threads', { token: f.token.value, appSecret: f.appSecret.value }, 'threads-status');
+  f.token.value = '';
+  f.appSecret.value = '';
+  button.disabled = false;
+  button.textContent = 'Test and connect';
+  if (ok) notify(`Saved. Connected as @${ok.handle}. Nothing was posted.`);
+});
